@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="手札">
+<meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1a17" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>手札</title>
+<style>
+:root{
+  --bg:#f5efe3; --paper:#fffdf8; --ink:#2b2722; --ink2:#6b6358; --line:#e4dccd;
+  --accent:#3d6b63; --accent-soft:#dfeae6; --warn:#b4533c; --gold:#b08a3e; --mark:#f6e3a6;
+  --shadow:0 1px 2px rgba(60,45,20,.06),0 4px 14px rgba(60,45,20,.06);
+  --serif:"Songti TC","Noto Serif TC","Source Han Serif TC",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --tabh:58px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#1c1a17; --paper:#262320; --ink:#ece6da; --ink2:#a59c8e; --line:#3a352f;
+    --accent:#7fb3a8; --accent-soft:#2f3d3a; --warn:#e08a72; --gold:#d6b46a; --mark:#6b5a23;
+    --shadow:0 1px 2px rgba(0,0,0,.3); }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;
+  padding-top:env(safe-area-inset-top);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+header#top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;
+  padding:10px 14px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:10px}
+.logo{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:2px}
+#modTitle{font-family:var(--serif);font-size:16px;color:var(--ink2)}
+#mode{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--ink2);margin-left:2px}
+#mode.cloud{color:var(--accent);border-color:var(--accent)}
+.icon{border:0;background:transparent;font-size:20px;width:38px;height:38px;border-radius:10px}
+.icon:active{background:var(--line)}
+.spin{animation:spin 1s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+main#view{padding:10px 12px calc(var(--tabh) + 90px + env(safe-area-inset-bottom))}
+nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;background:var(--paper);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav#tabs button{flex:1;border:0;background:transparent;height:var(--tabh);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1px;font-size:12px;color:var(--ink2)}
+nav#tabs button .ti{font-size:20px;line-height:1.1;filter:grayscale(.6);opacity:.75}
+nav#tabs button.on{color:var(--accent);font-weight:600}
+nav#tabs button.on .ti{filter:none;opacity:1}
+#fab{position:fixed;right:18px;bottom:calc(var(--tabh) + 18px + env(safe-area-inset-bottom));z-index:25;
+  width:56px;height:56px;border-radius:28px;border:0;background:var(--accent);color:#fff;font-size:30px;
+  box-shadow:0 6px 18px rgba(0,0,0,.18)}
+#fab:active{transform:scale(.95)}
+/* 區段切換 */
+.seg{display:flex;background:var(--line);border-radius:10px;padding:3px;margin:2px 0 10px}
+.seg button{flex:1;border:0;background:transparent;padding:7px 0;border-radius:8px;font-size:15px;color:var(--ink2)}
+.seg button.on{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+/* 查詢 */
+.search{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px;box-shadow:var(--shadow)}
+.srow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.srow:last-child{margin-bottom:0}
+.srow > *{min-width:0}
+.inp{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;outline:none;-webkit-appearance:none;appearance:none}
+.inp:focus{border-color:var(--accent)}
+select.inp{background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:26px}
+input[type=date].inp,input[type=time].inp{min-height:40px}
+.srow .lbl{font-size:13px;color:var(--ink2);white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:16px;padding:4px 11px;font-size:14px;color:var(--ink2)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip.add{border-style:dashed}
+.count{font-size:13px;color:var(--ink2);margin:4px 4px 8px;display:flex;justify-content:space-between}
+.linkbtn{border:0;background:none;color:var(--accent);font-size:13px;padding:0}
+/* 清單 */
+.group{font-family:var(--serif);font-size:15px;color:var(--ink2);margin:14px 4px 6px;display:flex;align-items:center;gap:8px}
+.group::after{content:"";flex:1;height:1px;background:var(--line)}
+.group .today{font-family:var(--sans);font-size:11px;background:var(--gold);color:#fff;padding:0 6px;border-radius:8px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:8px;box-shadow:var(--shadow)}
+.card:active{background:var(--accent-soft)}
+.card .meta{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2);flex-wrap:wrap}
+.card .title{font-weight:600;font-size:16px;margin:2px 0}
+.card .serif{font-family:var(--serif)}
+.card .body{font-size:15px;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tag{font-size:12px;padding:0 7px;border-radius:8px;background:var(--accent-soft);color:var(--accent)}
+.tag.gold{background:rgba(176,138,62,.15);color:var(--gold)}
+.tag.warn{background:rgba(180,83,60,.12);color:var(--warn)}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+.empty{text-align:center;color:var(--ink2);padding:50px 20px;font-size:15px}
+.empty .big{font-size:40px;display:block;margin-bottom:6px}
+/* 底部抽屜 */
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(20,15,8,.38);display:flex;align-items:flex-end;justify-content:center}
+.sheet.hidden{display:none}
+.sheet-inner{background:var(--bg);width:100%;max-width:720px;height:calc(100% - 28px - env(safe-area-inset-top));
+  border-radius:18px 18px 0 0;display:flex;flex-direction:column;animation:up .22s ease-out;overflow:hidden}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.sh-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px;border-bottom:1px solid var(--line);background:var(--paper)}
+.sh-head h2{margin:0;font-family:var(--serif);font-size:18px}
+.sh-head .btn{min-width:64px}
+.sh-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px calc(30px + env(safe-area-inset-bottom))}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:7px 14px;font-size:15px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.danger{color:var(--warn);border-color:var(--warn);background:transparent}
+.btn:disabled{opacity:.5}
+.fld{margin-bottom:16px}
+.fld > label{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--ink2);margin-bottom:5px}
+.fld > label .req{color:var(--warn)}
+.tools{display:flex;gap:6px}
+.tool{border:1px solid var(--line);background:var(--paper);border-radius:9px;height:32px;padding:0 9px;font-size:13px;display:flex;align-items:center;gap:3px;color:var(--ink)}
+.tool.rec{background:var(--warn);border-color:var(--warn);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.6}}
+textarea.inp{min-height:110px;resize:vertical;line-height:1.6}
+textarea.inp.tall{min-height:180px}
+.two{display:flex;gap:10px}.two > *{flex:1;min-width:0}
+.att-list{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.att{display:flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:14px}
+.att .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att img{width:44px;height:44px;object-fit:cover;border-radius:6px;background:var(--line)}
+.att .x{border:0;background:none;color:var(--warn);font-size:18px}
+.att.busy{opacity:.6}
+.att-add{display:flex;gap:6px;flex-wrap:wrap}
+/* 詳細 */
+.dt-sec{margin-bottom:16px}
+.dt-sec h4{margin:0 0 4px;font-size:13px;color:var(--ink2);font-weight:500}
+.dt-sec .v{white-space:pre-wrap;word-break:break-word;font-size:16px}
+.dt-sec .v.serif{font-family:var(--serif);font-size:17px;line-height:1.8}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.gallery a{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line);position:relative}
+.gallery img{width:100%;height:100%;object-fit:cover}
+.gallery .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px}
+.links a{display:block;color:var(--accent);word-break:break-all;margin-bottom:4px}
+.dt-actions{display:flex;gap:8px;margin-top:20px}
+.dt-actions .btn{flex:1}
+.stamp{font-size:12px;color:var(--ink2);margin-top:18px}
+/* 設定 */
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
+.panel h3{margin:0 0 10px;font-family:var(--serif);font-size:16px}
+.hint{font-size:13px;color:var(--ink2);margin:6px 0 0}
+.catrow{margin-bottom:12px}
+.catrow .chip .del{margin-left:4px;color:var(--warn)}
+/* Toast */
+#toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 90px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;
+  background:rgba(30,26,22,.92);color:#fff;padding:9px 16px;border-radius:12px;font-size:14px;max-width:86%;text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+.busy-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.15)}
+.busy-overlay div{background:var(--paper);padding:14px 20px;border-radius:12px;box-shadow:var(--shadow);font-size:15px}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">手札</span><span id="modTitle"></span><span id="mode"></span></div>
+  <div>
+    <button id="btnSync" class="icon" aria-label="同步"><span>⟳</span></button>
+    <button id="btnSettings" class="icon" aria-label="設定">⚙︎</button>
+  </div>
+</header>
+<main id="view"></main>
+<button id="fab" aria-label="新增">＋</button>
+<nav id="tabs"></nav>
+<div id="sheet" class="sheet hidden"><div class="sheet-inner" id="sheetInner"></div></div>
+<div id="toast"></div>
+<input type="file" id="fileOcr" accept="image/*,application/pdf" hidden>
+<input type="file" id="fileMedia" accept="image/*,video/*" multiple hidden>
+<input type="file" id="fileAny" multiple hidden>
+
+<script>
+'use strict';
+/* ====================================================================
+ * 手札 — 前端（單檔 PWA）
+ * 資料：雲端模式 → Google Apps Script（Sheets + Drive）；未設定時為本機模式（localStorage）
+ * ==================================================================== */
+
+const VERSION = '1.0.0';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('本機儲存空間不足'); } };
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const nowISO = () => { const d = new Date(); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+const fmtDate = s => { if (!s) return '未填日期'; const [y, m, d] = s.split('-').map(Number); const w = new Date(y, m - 1, d).getDay(); return `${y}/${pad(m)}/${pad(d)}（${WEEK[w]}）`; };
+
+/* ---------------- 聖經書卷（和合本） ---------------- */
+const OT = '創世記 出埃及記 利未記 民數記 申命記 約書亞記 士師記 路得記 撒母耳記上 撒母耳記下 列王紀上 列王紀下 歷代志上 歷代志下 以斯拉記 尼希米記 以斯帖記 約伯記 詩篇 箴言 傳道書 雅歌 以賽亞書 耶利米書 耶利米哀歌 以西結書 但以理書 何西阿書 約珥書 阿摩司書 俄巴底亞書 約拿書 彌迦書 那鴻書 哈巴谷書 西番雅書 哈該書 撒迦利亞書 瑪拉基書'.split(' ');
+const NT = '馬太福音 馬可福音 路加福音 約翰福音 使徒行傳 羅馬書 哥林多前書 哥林多後書 加拉太書 以弗所書 腓立比書 歌羅西書 帖撒羅尼迦前書 帖撒羅尼迦後書 提摩太前書 提摩太後書 提多書 腓利門書 希伯來書 雅各書 彼得前書 彼得後書 約翰一書 約翰二書 約翰三書 猶大書 啟示錄'.split(' ');
+const BOOKS = OT.concat(NT);
+const bookIdx = b => { const i = BOOKS.indexOf(b); return i < 0 ? 999 : i; };
+const verseKey = v => (String(v || '').match(/\d+/g) || []).slice(0, 2).map(n => n.padStart(4, '0')).join(':');
+
+/* ---------------- 預設類別 ---------------- */
+const DEFAULT_CATS = {
+  notes: ['生活', '家庭', '工作', '學習', '感恩', '其他'],
+  schedule: ['聚會', '服事', '工作', '家庭', '就醫', '旅行', '其他'],
+  recipe: ['中式', '西式', '日式', '韓式', '烘焙', '早餐', '主日飯食', '生養餐廳']
+};
+const PRAYER_STATUS = ['禱告中', '已應驗'];
+
+/* ---------------- 模組定義 ---------------- */
+// type: date | time | cat(單選類別) | multicat(複選類別) | book | status | text | area | attach
+// mic: 語音輸入；ocr: 文件辨識
+const MODULES = {
+  notes: { title: '隨記', icon: '📝', fields: [
+    { k: 'date', label: '日期', type: 'date', req: true, half: 1 },
+    { k: 'time', label: '時間', type: 'time', half: 1 },
+    { k: 'category', label: '類別', type: 'cat' },
+    { k: 'content', label: '內容', type: 'area', mic: 1, ocr: 1, tall: 1, req: true },
+    { k: 'attachments', label: '附件（圖檔／影片／檔案／連結）', type: 'attach' }
+  ], text: ['content', 'category'] },
+  schedule: { title: '行程', icon: '📅', fields: [
+    { k: 'date', label: '日期', type: 'date', req: true, half: 1 },
+    { k: 'time', label: '時間', type: 'time', half: 1 },
+    { k: 'category', label: '類別', type: 'cat' },
+    { k: 'goal', label: '目標', type: 'text', mic: 1, ocr: 1, req: true },
+    { k: 'content', label: '內容', type: 'area', mic: 1, ocr: 1 },
+    { k: 'attachments', label: '附件（圖檔／影片／檔案／連結）', type: 'attach' }
+  ], text: ['goal', 'content', 'category'] },
+  word: { title: '神的話語', icon: '📖', fields: [
+    { k: 'book', label: '書卷', type: 'book', req: true, half: 1 },
+    { k: 'verse', label: '章節（例 3:16-18）', type: 'text', half: 1, ph: '章:節' },
+    { k: 'content', label: '內容（經文／領受）', type: 'area', mic: 1, ocr: 1, tall: 1, req: true },
+    { k: 'attachments', label: '附件（圖檔／影片／檔案／連結）', type: 'attach' }
+  ], text: ['book', 'verse', 'content'] },
+  prayer: { title: '禱告', icon: '🙏', fields: [
+    { k: 'date', label: '日期', type: 'date', req: true, half: 1 },
+    { k: 'status', label: '狀態', type: 'status', half: 1 },
+    { k: 'event', label: '事件', type: 'area', mic: 1, req: true },
+    { k: 'fulfilled', label: '應驗', type: 'area', mic: 1 },
+    { k: 'fulfilledDate', label: '應驗日期', type: 'date' }
+  ], text: ['event', 'fulfilled'] },
+  revelation: { title: '靈的啟示', icon: '🕊️', fields: [
+    { k: 'date', label: '日期', type: 'date', req: true },
+    { k: 'content', label: '內容', type: 'area', mic: 1, tall: 1, req: true }
+  ], text: ['content'] },
+  recipe: { title: '食譜', icon: '🍳', fields: [
+    { k: 'categories', label: '類別（可複選）', type: 'multicat' },
+    { k: 'name', label: '菜名', type: 'text', mic: 1, ocr: 1, req: true },
+    { k: 'ingredients', label: '食材（選填）', type: 'area', mic: 1, ocr: 1 },
+    { k: 'method', label: '作法', type: 'area', mic: 1, ocr: 1, tall: 1 },
+    { k: 'attachments', label: '照片／影片／連結', type: 'attach' }
+  ], text: ['name', 'ingredients', 'method'] },
+  idea: { title: '軟體靈感', icon: '💡', fields: [
+    { k: 'title', label: '名稱', type: 'text', mic: 1, ocr: 1, req: true },
+    { k: 'requirement', label: '需求', type: 'area', mic: 1, ocr: 1, tall: 1 },
+    { k: 'architecture', label: '架構', type: 'area', mic: 1, ocr: 1, tall: 1 },
+    { k: 'attachments', label: '附件（圖檔／影片／檔案／連結）', type: 'attach' }
+  ], text: ['title', 'requirement', 'architecture'] }
+};
+const TABS = [
+  { k: 'notes', label: '隨記', icon: '📝' },
+  { k: 'schedule', label: '行程', icon: '📅' },
+  { k: 'spirit', label: '神與靈', icon: '✝️' },
+  { k: 'recipe', label: '食譜', icon: '🍳' },
+  { k: 'idea', label: '軟體靈感', icon: '💡' }
+];
+const SPIRIT = ['word', 'prayer', 'revelation'];
+
+/* ---------------- 狀態 ---------------- */
+const LS_SET = 'shouzha.settings', LS_DB = 'shouzha.db', LS_UI = 'shouzha.ui';
+let S = load(LS_SET, { apiUrl: '', token: '' });
+let DB = load(LS_DB, null) || { config: {} };
+Object.keys(MODULES).forEach(k => { if (!Array.isArray(DB[k])) DB[k] = []; });
+if (!DB.config) DB.config = {};
+let UI = Object.assign({ tab: 'notes', sub: 'word' }, load(LS_UI, {}));
+const F = {}; // 各模組的查詢條件（不保存，重開 App 回到預設）
+Object.keys(MODULES).forEach(k => F[k] = { q: '', cat: '', from: '', to: '', quick: k === 'schedule' ? 'future' : 'all', book: '', status: '', cats: [] });
+[F.schedule.from, F.schedule.to] = quickRange('future'); // 行程預設顯示「今天起」
+const remote = () => !!(S.apiUrl && S.token);
+const saveDB = () => store(LS_DB, DB);
+const cats = m => { const c = DB.config && DB.config.categories && DB.config.categories[m]; return Array.isArray(c) && c.length ? c : DEFAULT_CATS[m].slice(); };
+const curMod = () => UI.tab === 'spirit' ? UI.sub : UI.tab;
+
+/* ---------------- 共用 UI ---------------- */
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+function busy(msg) {
+  const el = document.createElement('div'); el.className = 'busy-overlay'; el.innerHTML = `<div>${esc(msg)}</div>`;
+  document.body.appendChild(el); return () => el.remove();
+}
+
+/* ---------------- API ---------------- */
+async function api(action, payload = {}) {
+  if (!remote()) throw new Error('尚未設定雲端連線');
+  let res;
+  try {
+    // 不設 Content-Type（預設 text/plain）→ 屬於「簡單請求」，不會觸發 CORS 預檢
+    res = await fetch(S.apiUrl, { method: 'POST', body: JSON.stringify(Object.assign({ action, token: S.token }, payload)), redirect: 'follow' });
+  } catch (e) { throw new Error('網路連線失敗'); }
+  let j;
+  try { j = await res.json(); } catch (e) { throw new Error('伺服器回應格式錯誤（請確認部署網址與存取權）'); }
+  if (!j.ok) throw new Error(j.error || '未知錯誤');
+  return j.data;
+}
+
+async function sync(silent) {
+  if (!remote()) { if (!silent) toast('目前為本機模式；到 ⚙︎ 設定雲端連線'); return; }
+  const b = $('#btnSync span'); b.classList.add('spin');
+  try {
+    const data = await api('listAll');
+    Object.keys(MODULES).forEach(k => DB[k] = data[k] || []);
+    DB.config = data.config || {};
+    DB.syncedAt = nowISO();
+    saveDB(); render();
+    if (!silent) toast('已同步');
+  } catch (e) {
+    toast('同步失敗：' + e.message, 4000);
+  } finally { b.classList.remove('spin'); }
+}
+
+async function saveRecord(mk, rec) {
+  if (remote()) {
+    const saved = await api('save', { sheet: mk, record: rec });
+    upsertLocal(mk, saved); return saved;
+  }
+  const now = nowISO();
+  if (!rec.id) { rec.id = newId(); rec.createdAt = now; }
+  rec.updatedAt = now;
+  const old = DB[mk].find(r => r.id === rec.id);
+  const merged = Object.assign({}, old || {}, rec);
+  upsertLocal(mk, merged); return merged;
+}
+function upsertLocal(mk, rec) {
+  const i = DB[mk].findIndex(r => r.id === rec.id);
+  if (i >= 0) DB[mk][i] = rec; else DB[mk].push(rec);
+  saveDB();
+}
+async function deleteRecord(mk, id) {
+  if (remote()) await api('delete', { sheet: mk, id });
+  DB[mk] = DB[mk].filter(r => r.id !== id); saveDB();
+}
+async function saveConfig() {
+  if (remote()) DB.config = await api('saveConfig', { config: DB.config });
+  saveDB();
+}
+
+/* ---------------- 附件 ---------------- */
+const parseAtt = s => { if (!s) return []; if (Array.isArray(s)) return s; try { return JSON.parse(s) || []; } catch (e) { return []; } };
+const attIcon = a => a.type === 'image' ? '🖼️' : a.type === 'video' ? '🎬' : a.type === 'link' ? '🔗' : '📄';
+const driveView = a => a.url || (a.id ? `https://drive.google.com/file/d/${a.id}/view` : '#');
+const MAX_UPLOAD = 35 * 1024 * 1024; // Apps Script 單次請求上限約 50MB（base64 會膨脹 33%）
+
+function fileToBase64(file) {
+  return new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1]);
+    r.onerror = () => no(new Error('讀取檔案失敗'));
+    r.readAsDataURL(file);
+  });
+}
+// 圖片先在手機端壓縮（長邊 maxPx、JPEG），省流量也加快上傳；失敗就用原檔
+function compressImage(file, maxPx = 2000, q = 0.85) {
+  return new Promise(resolve => {
+    if (!/^image\/(jpeg|png|webp|heic|heif)/i.test(file.type)) return resolve(null);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width: w, height: h } = img;
+        const s = Math.min(1, maxPx / Math.max(w, h));
+        w = Math.round(w * s); h = Math.round(h * s);
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        const data = c.toDataURL('image/jpeg', q).split(',')[1];
+        URL.revokeObjectURL(url); resolve({ data, mimeType: 'image/jpeg' });
+      } catch (e) { URL.revokeObjectURL(url); resolve(null); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+async function prepFile(file, forOcr) {
+  const c = file.type.startsWith('image/') ? await compressImage(file, forOcr ? 2400 : 2000, forOcr ? 0.9 : 0.85) : null;
+  if (c) return { data: c.data, mimeType: c.mimeType, name: file.name.replace(/\.(heic|heif|png|webp)$/i, '.jpg') };
+  if (file.size > MAX_UPLOAD) throw new Error(`檔案太大（${(file.size / 1048576).toFixed(1)}MB），上限約 35MB；影片請先傳到雲端硬碟或 YouTube，再用「連結」加入`);
+  return { data: await fileToBase64(file), mimeType: file.type || 'application/octet-stream', name: file.name };
+}
+
+const thumbCache = {};
+async function loadThumb(id) {
+  if (thumbCache[id] !== undefined) return thumbCache[id];
+  try { const r = await api('thumb', { id }); thumbCache[id] = r.dataUrl || ''; }
+  catch (e) { thumbCache[id] = ''; }
+  return thumbCache[id];
+}
+
+/* ---------------- 語音輸入 ---------------- */
+let rec = null;
+function dictate(target, btn) {
+  if (rec) { rec.stop(); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    target.focus();
+    toast('此環境不支援網頁語音辨識：請點輸入框，用鍵盤上的 🎤 聽寫', 4200);
+    return;
+  }
+  const r = new SR();
+  r.lang = 'zh-TW'; r.interimResults = true; r.continuous = false; // iOS 的 continuous 模式不穩定
+  const base = target.value;
+  const sep = base && !/\s$/.test(base) ? (target.tagName === 'TEXTAREA' ? '\n' : ' ') : '';
+  let gotAny = false;
+  r.onresult = e => {
+    const t = Array.from(e.results).map(x => x[0].transcript).join('');
+    gotAny = true;
+    target.value = base + sep + t;
+    target.dispatchEvent(new Event('input'));
+  };
+  r.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('無法使用麥克風／語音服務：請改用鍵盤上的 🎤 聽寫（主畫面 App 可能不支援，可用 Safari 開啟）', 5000);
+    else if (e.error === 'no-speech') toast('沒有聽到聲音');
+    else toast('語音辨識錯誤：' + e.error);
+  };
+  r.onend = () => { btn.classList.remove('rec'); btn.innerHTML = '🎤 語音'; rec = null; if (gotAny) toast('語音已轉成文字，可再點一次繼續', 1800); };
+  try { r.start(); rec = r; btn.classList.add('rec'); btn.innerHTML = '■ 停止'; }
+  catch (e) { toast('無法啟動語音辨識'); }
+}
+
+/* ---------------- OCR ---------------- */
+function pickFile(input) {
+  return new Promise(resolve => {
+    input.value = '';
+    input.onchange = () => resolve(Array.from(input.files || []));
+    input.click();
+  });
+}
+async function ocrPick() {
+  if (!remote()) { toast('文件辨識需要雲端模式。也可以用 iPhone 相機的「原況文字」複製後貼上', 4500); return null; }
+  const [file] = await pickFile($('#fileOcr'));
+  if (!file) return null;
+  const done = busy('文字辨識中…');
+  try {
+    const f = await prepFile(file, true);
+    const r = await api('ocr', { data: f.data, mimeType: f.mimeType, lang: 'zh-TW' });
+    if (!r.text) { toast('沒有辨識到文字'); return null; }
+    return r.text;
+  } catch (e) { toast('辨識失敗：' + e.message, 4000); return null; }
+  finally { done(); }
+}
+
+/* ====================================================================
+ * 主畫面
+ * ==================================================================== */
+function renderTabs() {
+  $('#tabs').innerHTML = TABS.map(t => `<button data-tab="${t.k}" class="${UI.tab === t.k ? 'on' : ''}"><span class="ti">${t.icon}</span>${t.label}</button>`).join('');
+}
+function render() {
+  renderTabs();
+  const mk = curMod();
+  $('#modTitle').textContent = UI.tab === 'spirit' ? '神與靈' : MODULES[mk].title;
+  const m = $('#mode'); m.textContent = remote() ? '雲端' : '本機'; m.className = remote() ? 'cloud' : '';
+  const seg = UI.tab === 'spirit'
+    ? `<div class="seg">${SPIRIT.map(k => `<button data-sub="${k}" class="${UI.sub === k ? 'on' : ''}">${MODULES[k].title}</button>`).join('')}</div>` : '';
+  $('#view').innerHTML = seg + `<div class="search" id="search">${searchHTML(mk)}</div><div id="list"></div>`;
+  renderList();
+}
+
+/* ---------- 查詢面板 ---------- */
+const QUICK = {
+  notes: [['all', '全部'], ['today', '今天'], ['7d', '近 7 天'], ['month', '本月'], ['year', '今年']],
+  schedule: [['future', '今天起'], ['today', '今天'], ['week', '本週'], ['month', '本月'], ['past', '已過'], ['all', '全部']]
+};
+function quickRange(k) {
+  const d = new Date(), t = today();
+  switch (k) {
+    case 'today': return [t, t];
+    case '7d': { const a = new Date(d); a.setDate(a.getDate() - 6); return [ymd(a), t]; }
+    case 'week': { const a = new Date(d); a.setDate(a.getDate() - ((a.getDay() + 6) % 7)); const b = new Date(a); b.setDate(b.getDate() + 6); return [ymd(a), ymd(b)]; }
+    case 'month': return [ymd(new Date(d.getFullYear(), d.getMonth(), 1)), ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+    case 'year': return [`${d.getFullYear()}-01-01`, `${d.getFullYear()}-12-31`];
+    case 'future': return [t, ''];
+    case 'past': { const a = new Date(d); a.setDate(a.getDate() - 1); return ['', ymd(a)]; }
+    default: return ['', ''];
+  }
+}
+function searchHTML(mk) {
+  const f = F[mk];
+  const kw = (ph) => `<div class="srow"><input class="inp" type="search" id="q" placeholder="${ph}" value="${esc(f.q)}" enterkeyhint="search"></div>`;
+  if (mk === 'notes' || mk === 'schedule') {
+    return `<div class="srow"><select class="inp" id="fcat"><option value="">全部類別</option>${cats(mk).map(c => `<option ${f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="srow"><input class="inp" type="date" id="ffrom" value="${f.from}"><span class="lbl">至</span><input class="inp" type="date" id="fto" value="${f.to}"></div>
+      <div class="srow"><div class="chips" id="fquick">${QUICK[mk].map(([k, l]) => `<button class="chip ${f.quick === k ? 'on' : ''}" data-q="${k}">${l}</button>`).join('')}</div></div>
+      ${kw('關鍵字（選填）')}`;
+  }
+  if (mk === 'word') {
+    const used = new Set(DB.word.map(r => r.book));
+    const opt = arr => arr.map(b => `<option value="${b}" ${f.book === b ? 'selected' : ''}>${b}${used.has(b) ? ' ●' : ''}</option>`).join('');
+    return `<div class="srow"><select class="inp" id="fbook"><option value="">全部書卷</option><optgroup label="舊約">${opt(OT)}</optgroup><optgroup label="新約">${opt(NT)}</optgroup></select></div>${kw('關鍵字搜尋（經文、內容）')}`;
+  }
+  if (mk === 'prayer') {
+    return `${kw('關鍵字搜尋（事件、應驗）')}<div class="srow"><div class="chips" id="fstatus">${[['', '全部'], ...PRAYER_STATUS.map(s => [s, s])].map(([k, l]) => `<button class="chip ${f.status === k ? 'on' : ''}" data-s="${k}">${l}</button>`).join('')}</div></div>`;
+  }
+  if (mk === 'revelation') return kw('關鍵字搜尋');
+  if (mk === 'recipe') {
+    return `<div class="srow"><input class="inp" type="search" id="q" placeholder="菜名（部分文字即可）" value="${esc(f.q)}" enterkeyhint="search"></div>
+      <div class="srow"><div class="chips" id="fcats">${cats('recipe').map(c => `<button class="chip ${f.cats.includes(c) ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>`;
+  }
+  if (mk === 'idea') return kw('關鍵字搜尋（名稱、需求、架構）');
+  return '';
+}
+
+/* ---------- 篩選 ---------- */
+const terms = q => String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+function matchText(r, keys, q) {
+  const ts = terms(q); if (!ts.length) return true;
+  const hay = keys.map(k => r[k] || '').join('\n').toLowerCase() + '\n' + parseAtt(r.attachments).map(a => a.name || a.url || '').join(' ').toLowerCase();
+  return ts.every(t => hay.includes(t));
+}
+function filtered(mk) {
+  const f = F[mk], M = MODULES[mk];
+  let rows = DB[mk].slice();
+  if (mk === 'notes' || mk === 'schedule') {
+    if (f.cat) rows = rows.filter(r => r.category === f.cat);
+    if (f.from) rows = rows.filter(r => (r.date || '') >= f.from);
+    if (f.to) rows = rows.filter(r => r.date && r.date <= f.to);
+    rows = rows.filter(r => matchText(r, M.text, f.q));
+    const key = r => `${r.date || ''} ${r.time || '99:99'}`;
+    rows.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+    // 隨記：新到舊；行程：「今天起」依時間先後，其餘新到舊
+    if (!(mk === 'schedule' && (f.quick === 'future' || f.quick === 'today' || f.quick === 'week'))) rows.reverse();
+  } else if (mk === 'word') {
+    if (f.book) rows = rows.filter(r => r.book === f.book);
+    rows = rows.filter(r => matchText(r, M.text, f.q));
+    rows.sort((a, b) => bookIdx(a.book) - bookIdx(b.book) || (verseKey(a.verse) < verseKey(b.verse) ? -1 : verseKey(a.verse) > verseKey(b.verse) ? 1 : 0) || (a.createdAt < b.createdAt ? -1 : 1));
+  } else if (mk === 'prayer') {
+    if (f.status) rows = rows.filter(r => (r.status || '禱告中') === f.status);
+    rows = rows.filter(r => matchText(r, M.text, f.q));
+    rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } else if (mk === 'revelation') {
+    rows = rows.filter(r => matchText(r, M.text, f.q));
+    rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } else if (mk === 'recipe') {
+    const ts = terms(f.q);
+    if (ts.length) rows = rows.filter(r => ts.every(t => (r.name || '').toLowerCase().includes(t)));
+    if (f.cats.length) rows = rows.filter(r => { const rc = splitCats(r.categories); return f.cats.some(c => rc.includes(c)); });
+    rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+  } else if (mk === 'idea') {
+    rows = rows.filter(r => matchText(r, M.text, f.q));
+    rows.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }
+  return rows;
+}
+const splitCats = s => String(s || '').split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+
+/* ---------- 標示關鍵字 ---------- */
+function hl(text, q) {
+  let h = esc(text);
+  const ts = terms(q).map(esc).filter(Boolean);
+  if (!ts.length) return h;
+  const re = new RegExp('(' + ts.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  return h.split(/(<[^>]+>)/).map(p => p.startsWith('<') ? p : p.replace(re, '<mark>$1</mark>')).join('');
+}
+function snip(text, q, n = 120) {
+  const s = String(text || '');
+  const ts = terms(q);
+  if (!ts.length || s.length <= n) return s.length > n ? s.slice(0, n) + '…' : s;
+  const i = s.toLowerCase().indexOf(ts[0]);
+  if (i < 0) return s.slice(0, n) + '…';
+  const st = Math.max(0, i - 30);
+  return (st > 0 ? '…' : '') + s.slice(st, st + n) + (st + n < s.length ? '…' : '');
+}
+
+/* ---------- 清單 ---------- */
+function renderList() {
+  const mk = curMod(), f = F[mk], rows = filtered(mk), q = f.q;
+  const hasFilter = f.q || f.cat || f.from || f.to || f.book || f.status || f.cats.length;
+  let h = `<div class="count"><span>共 ${rows.length} 筆${DB[mk].length !== rows.length ? `（全部 ${DB[mk].length}）` : ''}</span>${hasFilter ? '<button class="linkbtn" id="clearF">清除條件</button>' : ''}</div>`;
+  if (!rows.length) {
+    h += `<div class="empty"><span class="big">${MODULES[mk].icon}</span>${DB[mk].length ? '沒有符合條件的資料' : '還沒有資料，按右下角 ＋ 新增'}</div>`;
+    $('#list').innerHTML = h; return;
+  }
+  let lastG = null;
+  const t = today();
+  rows.forEach(r => {
+    let g = null;
+    if (mk === 'notes' || mk === 'schedule' || mk === 'revelation' || mk === 'prayer') g = r.date || '';
+    if (mk === 'word') g = r.book || '未分書卷';
+    if (g !== null && g !== lastG) {
+      const label = mk === 'word' ? esc(g) : esc(fmtDate(g));
+      h += `<div class="group">${label}${mk !== 'word' && g === t ? '<span class="today">今天</span>' : ''}</div>`;
+      lastG = g;
+    }
+    h += cardHTML(mk, r, q);
+  });
+  $('#list').innerHTML = h;
+}
+function attBadge(r) { const n = parseAtt(r.attachments).length; return n ? `<span>📎${n}</span>` : ''; }
+function cardHTML(mk, r, q) {
+  const open = `class="card" data-id="${esc(r.id)}"`;
+  switch (mk) {
+    case 'notes': return `<div ${open}><div class="meta">${r.time ? `<span>${esc(r.time)}</span>` : ''}${r.category ? `<span class="tag">${hl(r.category, q)}</span>` : ''}${attBadge(r)}</div><div class="body">${hl(snip(r.content, q), q)}</div></div>`;
+    case 'schedule': return `<div ${open}><div class="meta">${r.time ? `<span>🕘 ${esc(r.time)}</span>` : ''}${r.category ? `<span class="tag">${hl(r.category, q)}</span>` : ''}${attBadge(r)}</div><div class="title">${hl(r.goal, q)}</div>${r.content ? `<div class="body">${hl(snip(r.content, q, 80), q)}</div>` : ''}</div>`;
+    case 'word': return `<div ${open}><div class="meta"><span class="tag gold">${esc(r.book)} ${esc(r.verse || '')}</span>${attBadge(r)}</div><div class="body serif">${hl(snip(r.content, q), q)}</div></div>`;
+    case 'prayer': { const done = r.status === '已應驗'; return `<div ${open}><div class="meta"><span class="tag ${done ? 'gold' : ''}">${done ? '✓ 已應驗' : '禱告中'}</span>${done && r.fulfilledDate ? `<span>應驗於 ${esc(r.fulfilledDate)}</span>` : ''}</div><div class="body">${hl(snip(r.event, q), q)}</div>${r.fulfilled ? `<div class="body" style="color:var(--ink2);margin-top:4px">➜ ${hl(snip(r.fulfilled, q, 80), q)}</div>` : ''}</div>`; }
+    case 'revelation': return `<div ${open}><div class="body serif">${hl(snip(r.content, q, 140), q)}</div></div>`;
+    case 'recipe': return `<div ${open}><div class="title">${hl(r.name, q)}</div><div class="meta">${splitCats(r.categories).map(c => `<span class="tag">${esc(c)}</span>`).join('')}${attBadge(r)}</div>${r.method ? `<div class="body" style="-webkit-line-clamp:2;margin-top:3px">${esc(snip(r.method, '', 70))}</div>` : ''}</div>`;
+    case 'idea': return `<div ${open}><div class="title">${hl(r.title, q)}</div><div class="meta"><span>${esc((r.updatedAt || '').slice(0, 10))}</span>${attBadge(r)}</div>${r.requirement ? `<div class="body">${hl(snip(r.requirement, q, 90), q)}</div>` : ''}</div>`;
+  }
+  return '';
+}
+
+/* ---------- 事件委派（主畫面） ---------- */
+document.addEventListener('click', e => {
+  const tab = e.target.closest('#tabs button');
+  if (tab) { UI.tab = tab.dataset.tab; store(LS_UI, UI); render(); window.scrollTo(0, 0); return; }
+  const sub = e.target.closest('.seg button[data-sub]');
+  if (sub) { UI.sub = sub.dataset.sub; store(LS_UI, UI); render(); return; }
+  const mk = curMod(), f = F[mk];
+  const qb = e.target.closest('#fquick .chip');
+  if (qb) { f.quick = qb.dataset.q; [f.from, f.to] = quickRange(f.quick); $('#search').innerHTML = searchHTML(mk); renderList(); return; }
+  const sb = e.target.closest('#fstatus .chip');
+  if (sb) { f.status = sb.dataset.s; $('#search').innerHTML = searchHTML(mk); renderList(); return; }
+  const cb = e.target.closest('#fcats .chip');
+  if (cb) { const c = cb.dataset.c; f.cats = f.cats.includes(c) ? f.cats.filter(x => x !== c) : f.cats.concat(c); cb.classList.toggle('on'); renderList(); return; }
+  if (e.target.closest('#clearF')) { Object.assign(f, { q: '', cat: '', from: '', to: '', quick: 'all', book: '', status: '', cats: [] }); $('#search').innerHTML = searchHTML(mk); renderList(); return; }
+  const card = e.target.closest('#list .card');
+  if (card) { openDetail(mk, card.dataset.id); return; }
+});
+document.addEventListener('input', e => {
+  if (!e.target.closest('#search')) return;
+  const mk = curMod(), f = F[mk];
+  if (e.target.id === 'q') { f.q = e.target.value; renderList(); }
+});
+document.addEventListener('change', e => {
+  if (!e.target.closest('#search')) return;
+  const mk = curMod(), f = F[mk];
+  const id = e.target.id;
+  if (id === 'fcat') f.cat = e.target.value;
+  if (id === 'ffrom') { f.from = e.target.value; f.quick = ''; $$('#fquick .chip').forEach(c => c.classList.remove('on')); }
+  if (id === 'fto') { f.to = e.target.value; f.quick = ''; $$('#fquick .chip').forEach(c => c.classList.remove('on')); }
+  if (id === 'fbook') f.book = e.target.value;
+  renderList();
+});
+$('#fab').onclick = () => openForm(curMod());
+$('#btnSync').onclick = () => sync(false);
+$('#btnSettings').onclick = openSettings;
+
+/* ====================================================================
+ * 抽屜：詳細／表單／設定
+ * ==================================================================== */
+function openSheet(html) {
+  $('#sheetInner').innerHTML = html;
+  $('#sheet').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet() {
+  if (rec) rec.stop();
+  $('#sheet').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+/* ---------- 詳細 ---------- */
+function openDetail(mk, id) {
+  const r = DB[mk].find(x => x.id === id); if (!r) return;
+  const M = MODULES[mk];
+  const sec = (label, v, serif) => v ? `<div class="dt-sec"><h4>${label}</h4><div class="v ${serif ? 'serif' : ''}">${esc(v)}</div></div>` : '';
+  let h = '';
+  const head = {
+    notes: `${fmtDate(r.date)} ${r.time || ''}`, schedule: `${fmtDate(r.date)} ${r.time || ''}`,
+    word: `${r.book} ${r.verse || ''}`, prayer: fmtDate(r.date), revelation: fmtDate(r.date),
+    recipe: r.name, idea: r.title
+  }[mk];
+  M.fields.forEach(f => {
+    if (f.type === 'attach') return;
+    if (['date', 'time'].includes(f.type) && mk !== 'prayer') return;
+    if (mk === 'word' && (f.k === 'book' || f.k === 'verse')) return;
+    if (mk === 'recipe' && f.k === 'name') return;
+    if (mk === 'idea' && f.k === 'title') return;
+    let v = r[f.k];
+    if (f.type === 'multicat') v = splitCats(v).join('、');
+    if (mk === 'prayer' && f.k === 'status') v = v || '禱告中';
+    if (mk === 'prayer' && f.k === 'date') return;
+    h += sec(f.label.replace(/（.*?）/, ''), v, mk === 'word' || mk === 'revelation');
+  });
+  const att = parseAtt(r.attachments);
+  if (att.length) {
+    const media = att.filter(a => a.type === 'image' || a.type === 'video' || a.type === 'file');
+    const links = att.filter(a => a.type === 'link');
+    h += `<div class="dt-sec"><h4>附件</h4>`;
+    if (media.length) h += `<div class="gallery">${media.map(a => `<a href="${esc(driveView(a))}" target="_blank" rel="noopener" title="${esc(a.name)}">${a.type === 'image' && a.id ? `<img data-thumb="${esc(a.id)}" alt="">` : ''}<span class="ph">${attIcon(a)}</span></a>`).join('')}</div>`;
+    if (links.length) h += `<div class="links" style="margin-top:8px">${links.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">🔗 ${esc(a.name || a.url)}</a>`).join('')}</div>`;
+    h += `</div>`;
+  }
+  h += `<div class="dt-actions"><button class="btn" id="dCopy">複製文字</button><button class="btn danger" id="dDel">刪除</button></div>
+    <div class="stamp">建立 ${esc((r.createdAt || '').replace('T', ' '))}　更新 ${esc((r.updatedAt || '').replace('T', ' '))}</div>`;
+  openSheet(`<div class="sh-head"><button class="btn" id="dClose">關閉</button><h2>${esc(head)}</h2><button class="btn pri" id="dEdit">編輯</button></div><div class="sh-body">${h}</div>`);
+  $('#dClose').onclick = closeSheet;
+  $('#dEdit').onclick = () => openForm(mk, r);
+  $('#dCopy').onclick = async () => {
+    const txt = [head].concat(M.fields.filter(f => !['attach', 'date', 'time'].includes(f.type) && r[f.k]).map(f => `${f.label.replace(/（.*?）/, '')}：${f.type === 'multicat' ? splitCats(r[f.k]).join('、') : r[f.k]}`)).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('已複製'); } catch (e) { toast('無法複製'); }
+  };
+  $('#dDel').onclick = async () => {
+    if (!confirm('確定刪除這筆資料？' + (att.some(a => a.id) ? '\n（雲端附件會移到雲端硬碟垃圾桶）' : ''))) return;
+    const done = busy('刪除中…');
+    try { await deleteRecord(mk, id); closeSheet(); render(); toast('已刪除'); }
+    catch (e) { toast('刪除失敗：' + e.message, 4000); }
+    finally { done(); }
+  };
+  if (remote()) $$('img[data-thumb]').forEach(async img => {
+    const u = await loadThumb(img.dataset.thumb);
+    if (u) { img.src = u; img.nextElementSibling && (img.nextElementSibling.style.display = 'none'); } else img.remove();
+  });
+}
+
+/* ---------- 表單 ---------- */
+let FS = null; // 表單狀態：{mk, rec, att, uploaded:[] }
+function fieldHTML(mk, f, r) {
+  const v = r[f.k] ?? '';
+  const req = f.req ? ' <span class="req">*</span>' : '';
+  const tools = (f.mic || f.ocr) ? `<span class="tools">${f.mic ? `<button type="button" class="tool" data-mic="${f.k}">🎤 語音</button>` : ''}${f.ocr ? `<button type="button" class="tool" data-ocr="${f.k}">📷 辨識</button>` : ''}</span>` : '';
+  const lab = `<label><span>${f.label}${req}</span>${tools}</label>`;
+  switch (f.type) {
+    case 'date': return `<div class="fld">${lab}<input class="inp" type="date" name="${f.k}" value="${esc(v)}"></div>`;
+    case 'time': return `<div class="fld">${lab}<input class="inp" type="time" name="${f.k}" value="${esc(v)}"></div>`;
+    case 'text': return `<div class="fld">${lab}<input class="inp" type="text" name="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph || '')}"></div>`;
+    case 'area': return `<div class="fld">${lab}<textarea class="inp ${f.tall ? 'tall' : ''}" name="${f.k}">${esc(v)}</textarea></div>`;
+    case 'cat': {
+      const list = cats(mk); const extra = v && !list.includes(v) ? [v] : [];
+      return `<div class="fld">${lab}<select class="inp" name="${f.k}"><option value="">（未分類）</option>${list.concat(extra).map(c => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__add">＋ 新增類別…</option></select></div>`;
+    }
+    case 'multicat': {
+      const sel = splitCats(v); const list = cats(mk); sel.forEach(s => { if (!list.includes(s)) list.push(s); });
+      return `<div class="fld">${lab}<div class="chips" id="mcats">${list.map(c => `<button type="button" class="chip ${sel.includes(c) ? 'on' : ''}" data-mc="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" class="chip add" id="mcAdd">＋ 新增</button></div></div>`;
+    }
+    case 'book': {
+      const opt = arr => arr.map(b => `<option ${b === v ? 'selected' : ''}>${b}</option>`).join('');
+      return `<div class="fld">${lab}<select class="inp" name="${f.k}"><option value="">選擇書卷</option><optgroup label="舊約">${opt(OT)}</optgroup><optgroup label="新約">${opt(NT)}</optgroup></select></div>`;
+    }
+    case 'status': return `<div class="fld">${lab}<select class="inp" name="${f.k}">${PRAYER_STATUS.map(s => `<option ${s === (v || '禱告中') ? 'selected' : ''}>${s}</option>`).join('')}</select></div>`;
+    case 'attach': return `<div class="fld">${lab}<div class="att-list" id="attList"></div><div class="att-add">
+        <button type="button" class="tool" id="aMedia">🖼️ 照片／影片</button><button type="button" class="tool" id="aFile">📄 檔案</button><button type="button" class="tool" id="aLink">🔗 連結</button></div></div>`;
+  }
+  return '';
+}
+function openForm(mk, r) {
+  const M = MODULES[mk];
+  const isNew = !r;
+  r = r ? Object.assign({}, r) : {};
+  if (isNew) {
+    if (M.fields.some(f => f.k === 'date')) r.date = today();
+    if (mk === 'notes') r.time = nowHM();
+    if (mk === 'prayer') r.status = '禱告中';
+    if (mk === 'word' && F.word.book) r.book = F.word.book;
+    if ((mk === 'notes' || mk === 'schedule') && F[mk].cat) r.category = F[mk].cat;
+  }
+  FS = { mk, rec: r, isNew, att: parseAtt(r.attachments), uploaded: [] };
+  // 兩欄並排（half）
+  let body = '', i = 0; const fs = M.fields;
+  if (mk === 'recipe') body += `<button type="button" class="btn" id="ocrAll" style="width:100%;margin-bottom:14px">📷 拍照辨識整份食譜（第一行→菜名，其餘→作法）</button>`;
+  while (i < fs.length) {
+    if (fs[i].half && fs[i + 1] && fs[i + 1].half) { body += `<div class="two">${fieldHTML(mk, fs[i], r)}${fieldHTML(mk, fs[i + 1], r)}</div>`; i += 2; }
+    else { body += fieldHTML(mk, fs[i], r); i++; }
+  }
+  openSheet(`<div class="sh-head"><button class="btn" id="fCancel">取消</button><h2>${isNew ? '新增' : '編輯'}${M.title}</h2><button class="btn pri" id="fSave">儲存</button></div>
+    <form class="sh-body" id="frm" onsubmit="return false" autocomplete="off">${body}</form>`);
+  renderAtt();
+  const frm = $('#frm');
+  const el = k => frm.elements.namedItem(k);
+  // 禱告：狀態改為「已應驗」時自動帶入今天
+  if (mk === 'prayer') el('status').onchange = () => { if (el('status').value === '已應驗' && !el('fulfilledDate').value) el('fulfilledDate').value = today(); };
+  // 類別：新增
+  $$('select[name]', frm).forEach(sel => sel.addEventListener('change', async () => {
+    if (sel.value !== '__add') return;
+    const name = (prompt('新類別名稱') || '').trim();
+    if (!name) { sel.value = ''; return; }
+    await addCat(mk, name);
+    const o = new Option(name, name, true, true); sel.insertBefore(o, sel.lastElementChild); sel.value = name;
+  }));
+  frm.addEventListener('click', async e => {
+    const mic = e.target.closest('[data-mic]');
+    if (mic) { dictate(el(mic.dataset.mic), mic); return; }
+    const oc = e.target.closest('[data-ocr]');
+    if (oc) { const t = await ocrPick(); if (t) { const box = el(oc.dataset.ocr); const tt = box.tagName === 'INPUT' ? t.replace(/\s*\n\s*/g, ' ') : t; box.value = box.value ? box.value + (box.tagName === 'INPUT' ? ' ' : '\n') + tt : tt; toast('已填入辨識文字，請校對'); } return; }
+    const mc = e.target.closest('[data-mc]');
+    if (mc) { mc.classList.toggle('on'); return; }
+    if (e.target.id === 'mcAdd') {
+      const name = (prompt('新類別名稱') || '').trim(); if (!name) return;
+      await addCat(mk, name);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip on'; b.dataset.mc = name; b.textContent = name;
+      e.target.before(b); return;
+    }
+    if (e.target.id === 'ocrAll') {
+      const t = await ocrPick(); if (!t) return;
+      const lines = t.split('\n'); let first = '';
+      while (lines.length && !first) first = lines.shift().trim();
+      if (!el('name').value) el('name').value = first; else lines.unshift(first);
+      el('method').value = (el('method').value ? el('method').value + '\n' : '') + lines.join('\n').trim();
+      toast('已填入，請校對菜名與作法'); return;
+    }
+    if (e.target.id === 'aMedia') return addFiles(await pickFile($('#fileMedia')));
+    if (e.target.id === 'aFile') return addFiles(await pickFile($('#fileAny')));
+    if (e.target.id === 'aLink') {
+      const url = (prompt('貼上連結網址') || '').trim(); if (!url) return;
+      const u = /^https?:\/\//i.test(url) ? url : 'https://' + url;
+      const name = (prompt('連結名稱（可留空）') || '').trim();
+      FS.att.push({ type: 'link', url: u, name: name || u }); renderAtt(); return;
+    }
+    const x = e.target.closest('.att .x');
+    if (x) { FS.att.splice(Number(x.dataset.i), 1); renderAtt(); return; }
+  });
+  $('#fCancel').onclick = async () => {
+    if (FS.uploaded.length && remote()) api('trash', { ids: FS.uploaded }).catch(() => { });
+    closeSheet();
+  };
+  $('#fSave').onclick = submitForm;
+}
+async function addCat(mk, name) {
+  const list = cats(mk);
+  if (list.includes(name)) return;
+  DB.config.categories = Object.assign({}, DB.config.categories || {});
+  DB.config.categories[mk] = list.concat(name);
+  try { await saveConfig(); } catch (e) { toast('類別儲存失敗：' + e.message); }
+}
+function renderAtt() {
+  const el = $('#attList'); if (!el) return;
+  el.innerHTML = FS.att.map((a, i) => `<div class="att ${a._busy ? 'busy' : ''}">${a._thumb ? `<img src="${a._thumb}" alt="">` : `<span>${attIcon(a)}</span>`}<span class="nm">${esc(a._busy ? '上傳中… ' + a.name : a.name || a.url)}</span>${a._busy ? '' : `<button type="button" class="x" data-i="${i}">✕</button>`}</div>`).join('');
+}
+async function addFiles(files) {
+  if (!files.length) return;
+  if (!remote()) { toast('本機模式無法上傳檔案，請改用「連結」；或到 ⚙︎ 設定雲端連線', 4000); return; }
+  for (const file of files) {
+    const ph = { type: file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file', name: file.name, _busy: true };
+    if (ph.type === 'image') { try { ph._thumb = URL.createObjectURL(file); } catch (e) { } }
+    FS.att.push(ph); renderAtt();
+    try {
+      const f = await prepFile(file, false);
+      const up = await api('upload', { sheet: FS.mk, name: f.name, mimeType: f.mimeType, data: f.data });
+      Object.assign(ph, up); delete ph._busy; FS.uploaded.push(up.id);
+    } catch (e) {
+      FS.att.splice(FS.att.indexOf(ph), 1); toast('上傳失敗：' + e.message, 5000);
+    }
+    renderAtt();
+  }
+}
+async function submitForm() {
+  const { mk, rec: r } = FS; const M = MODULES[mk]; const frm = $('#frm');
+  if (FS.att.some(a => a._busy)) { toast('附件還在上傳，請稍候'); return; }
+  const out = { id: r.id };
+  for (const f of M.fields) {
+    if (f.type === 'attach') out.attachments = JSON.stringify(FS.att.map(a => { const o = Object.assign({}, a); delete o._thumb; delete o._busy; return o; }));
+    else if (f.type === 'multicat') out[f.k] = $$('#mcats .chip.on[data-mc]').map(c => c.dataset.mc).join(',');
+    else { let v = (frm.elements.namedItem(f.k).value || '').trim(); if (v === '__add') v = ''; out[f.k] = v; }
+    if (f.req && !out[f.k]) { toast(`請填寫「${f.label.replace(/（.*?）/, '')}」`); const fe = frm.elements.namedItem(f.k); fe && fe.focus && fe.focus(); return; }
+  }
+  if (out.createdAt === undefined && r.createdAt) out.createdAt = r.createdAt;
+  const btn = $('#fSave'); btn.disabled = true; btn.textContent = '儲存中';
+  try {
+    const saved = await saveRecord(mk, out);
+    FS.uploaded = [];
+    closeSheet(); render(); toast('已儲存');
+    if (!FS.isNew) openDetail(mk, saved.id);
+  } catch (e) {
+    toast('儲存失敗：' + e.message, 5000);
+    btn.disabled = false; btn.textContent = '儲存';
+  }
+}
+
+/* ---------- 設定 ---------- */
+function openSettings() {
+  const catBlock = mk => `<div class="catrow"><div style="font-size:14px;margin-bottom:6px">${MODULES[mk].title}</div><div class="chips">${cats(mk).map(c => `<span class="chip">${esc(c)}<span class="del" data-del="${mk}" data-c="${esc(c)}">✕</span></span>`).join('')}<button class="chip add" data-addcat="${mk}">＋ 新增</button></div></div>`;
+  const total = Object.keys(MODULES).reduce((s, k) => s + DB[k].length, 0);
+  openSheet(`<div class="sh-head"><button class="btn" id="sClose">關閉</button><h2>設定</h2><span style="min-width:64px"></span></div><div class="sh-body">
+    <div class="panel"><h3>雲端連線（Google 試算表）</h3>
+      <div class="fld"><label>Apps Script 網頁應用程式網址</label><input class="inp" id="sUrl" value="${esc(S.apiUrl)}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off"></div>
+      <div class="fld"><label>TOKEN</label><input class="inp" id="sTok" value="${esc(S.token)}" type="password" autocapitalize="off" autocorrect="off"></div>
+      <div style="display:flex;gap:8px"><button class="btn pri" id="sSave">儲存並同步</button><button class="btn" id="sTest">測試連線</button><button class="btn danger" id="sOff">改用本機</button></div>
+      <p class="hint">目前：${remote() ? '☁️ 雲端模式' : '📱 本機模式（資料只存在這支手機的瀏覽器）'}${DB.syncedAt ? `　上次同步 ${esc(DB.syncedAt.replace('T', ' '))}` : ''}</p>
+    </div>
+    <div class="panel"><h3>類別管理</h3>${catBlock('notes')}${catBlock('schedule')}${catBlock('recipe')}<p class="hint">刪除類別不會影響已存在的資料。</p></div>
+    <div class="panel"><h3>備份</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sExp">匯出備份（JSON）</button><button class="btn" id="sImp">匯入備份</button></div>
+      <p class="hint">共 ${total} 筆。匯入時若為雲端模式，會寫入雲端試算表（相同 id 會略過）。</p>
+      <input type="file" id="sImpFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="hint" style="text-align:center">手札 v${VERSION}</p>
+  </div>`);
+  $('#sClose').onclick = () => { closeSheet(); render(); };
+  const readInputs = () => ({ apiUrl: $('#sUrl').value.trim(), token: $('#sTok').value.trim() });
+  $('#sTest').onclick = async () => {
+    const old = S; S = readInputs();
+    try { await api('ping'); toast('✓ 連線成功'); } catch (e) { toast('✗ ' + e.message, 4500); } finally { S = old; }
+  };
+  $('#sSave').onclick = async () => {
+    const n = readInputs();
+    if (!n.apiUrl || !n.token) { toast('請填寫網址與 TOKEN'); return; }
+    const hadLocal = !remote() && Object.keys(MODULES).some(k => DB[k].length);
+    if (hadLocal && !confirm('切換到雲端後，畫面會以雲端資料為準。\n本機已有資料，建議先「匯出備份」，之後再「匯入備份」寫入雲端。\n\n確定繼續？')) return;
+    S = n; store(LS_SET, S); closeSheet(); await sync(false);
+  };
+  $('#sOff').onclick = () => {
+    if (!confirm('改用本機模式？（雲端資料不會被刪除，畫面保留最後一次同步的內容）')) return;
+    S = { apiUrl: '', token: '' }; store(LS_SET, S); closeSheet(); render();
+  };
+  $('.sh-body').addEventListener('click', async e => {
+    const d = e.target.closest('[data-del]');
+    if (d) {
+      const mk = d.dataset.del, c = d.dataset.c;
+      if (!confirm(`刪除類別「${c}」？`)) return;
+      DB.config.categories = Object.assign({}, DB.config.categories || {});
+      DB.config.categories[mk] = cats(mk).filter(x => x !== c);
+      try { await saveConfig(); } catch (err) { toast('儲存失敗：' + err.message); }
+      openSettings(); return;
+    }
+    const a = e.target.closest('[data-addcat]');
+    if (a) { const name = (prompt('新類別名稱') || '').trim(); if (!name) return; await addCat(a.dataset.addcat, name); openSettings(); }
+  });
+  $('#sExp').onclick = () => {
+    const data = { app: 'shouzha', version: VERSION, exportedAt: nowISO(), config: DB.config };
+    Object.keys(MODULES).forEach(k => data[k] = DB[k]);
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `手札備份-${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  };
+  $('#sImp').onclick = () => $('#sImpFile').click();
+  $('#sImpFile').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    let data; try { data = JSON.parse(await file.text()); } catch (err) { toast('檔案格式錯誤'); return; }
+    if (data.app !== 'shouzha') { toast('這不是手札的備份檔'); return; }
+    const done = busy('匯入中…');
+    try {
+      let n = 0;
+      for (const k of Object.keys(MODULES)) {
+        const recs = Array.isArray(data[k]) ? data[k] : [];
+        if (!recs.length) continue;
+        if (remote()) { const r = await api('bulk', { sheet: k, records: recs }); n += r.inserted; }
+        else { const ids = new Set(DB[k].map(r => r.id)); recs.forEach(r => { if (!ids.has(r.id)) { DB[k].push(r); n++; } }); }
+      }
+      if (data.config && data.config.categories) {
+        DB.config.categories = Object.assign({}, data.config.categories, DB.config.categories || {});
+        await saveConfig();
+      }
+      saveDB();
+      if (remote()) await sync(true);
+      toast(`已匯入 ${n} 筆`); openSettings();
+    } catch (err) { toast('匯入失敗：' + err.message, 4500); }
+    finally { done(); }
+  };
+}
+
+/* ---------------- 啟動 ---------------- */
+render();
+if (remote()) sync(true);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body>
+</html>
