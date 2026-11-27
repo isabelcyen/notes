@@ -1,5 +1,5 @@
 // 手札 Service Worker：App 外殼離線可開；資料走 Apps Script（不快取）
-const CACHE = 'shouzha-v1.0.1';
+const CACHE = 'shouzha-v1.0.3';
 const SHELL = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

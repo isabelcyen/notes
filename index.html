@@ -176,7 +176,7 @@ textarea.inp.tall{min-height:180px}
  * 資料：雲端模式 → Google Apps Script（Sheets + Drive）；未設定時為本機模式（localStorage）
  * ==================================================================== */
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.3';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -294,6 +294,8 @@ function busy(msg) {
 /* ---------------- API ---------------- */
 async function api(action, payload = {}) {
   if (!remote()) throw new Error('尚未設定雲端連線');
+  const bad = checkUrl(S.apiUrl);
+  if (bad) throw new Error(bad + `（目前填的是：${S.apiUrl.slice(0, 60)}${S.apiUrl.length > 60 ? '…' : ''}）`);
   let res;
   try {
     // 不設 Content-Type（預設 text/plain）→ 屬於「簡單請求」，不會觸發 CORS 預檢
@@ -306,9 +308,21 @@ async function api(action, payload = {}) {
   return j.data;
 }
 
+function checkUrl(u) {
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/.test(u)) {
+    if (/googleusercontent\.com/.test(u)) return '這是開啟後跳轉的暫時網址（googleusercontent），請改貼「管理部署作業」裡以 /exec 結尾的網址';
+    if (/\/dev\/?$/.test(u)) return '這是測試網址（/dev），請改用部署後的 /exec 網址';
+    if (/\/edit|\/home\/projects/.test(u)) return '這是編輯器網址，請到「部署 → 管理部署作業」複製「網頁應用程式網址」';
+    if (/\/a\/[^/]+\/macros/.test(u)) return null; // Workspace 網域格式
+    return '網址格式不對，應為 https://script.google.com/macros/s/…/exec';
+  }
+  return null;
+}
+
 // 回應不是 JSON 時，判斷常見原因
 function diagnose(res, txt) {
   const t = String(txt || '');
+  if (res.status === 405) return '網址不接受送出資料（405）：請確認 ⚙︎ 裡填的是 Apps Script「網頁應用程式網址」，不是 GitHub、試算表或雲端硬碟的網址';
   if (res.status === 404) return '找不到網址（404）：請確認貼的是「網頁應用程式網址」，結尾為 /exec';
   if (/accounts\.google\.com|ServiceLogin|登入|Sign in/i.test(t)) return '被導向 Google 登入頁：部署的「誰可以存取」必須是「任何人」（不是「只有我自己」或「擁有 Google 帳戶的任何人」），改完要部署新版本';
   if (/doPost|找不到指令碼函式|Script function not found/i.test(t)) return '後端找不到 doPost：Code.gs 可能沒存檔就部署了；請存檔 → 管理部署作業 → 編輯 → 版本選「新版本」→ 部署';
@@ -900,15 +914,7 @@ function openSettings() {
   </div>`);
   $('#sClose').onclick = () => { closeSheet(); render(); };
   const readInputs = () => ({ apiUrl: $('#sUrl').value.trim(), token: $('#sTok').value.trim() });
-  const checkUrl = u => {
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/.test(u)) {
-      if (/\/dev\/?$/.test(u)) return '這是測試網址（/dev），請改用部署後的 /exec 網址';
-      if (/\/edit|\/home\/projects/.test(u)) return '這是編輯器網址，請到「部署 → 管理部署作業」複製「網頁應用程式網址」';
-      if (/\/a\/[^/]+\/macros/.test(u)) return null; // Workspace 網域格式
-      return '網址格式不對，應為 https://script.google.com/macros/s/…/exec';
-    }
-    return null;
-  };
+
   $('#sTest').onclick = async () => {
     const bad = checkUrl(readInputs().apiUrl); if (bad) { toast('✗ ' + bad, 5000); return; }
     const old = S; S = readInputs();
