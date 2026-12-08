@@ -142,6 +142,11 @@ a{color:var(--accent)}
       <div class="acts"><button class="btn pri" id="sSave">儲存</button><button class="btn" id="sTest">測試連線</button></div>
       <p class="hint" style="text-align:left">文件辨識和「存到手札」需要連線；語音辨識不需要。</p>
     </div>
+    <div class="card"><b>Gemini AI 金鑰</b>（AI 辨識模式用，手機直接連 Gemini）
+      <label class="f">API 金鑰（aistudio.google.com/apikey）</label><input class="inp w100" id="gKey" type="password" autocapitalize="off" autocorrect="off" placeholder="AIza…">
+      <div class="acts"><button class="btn pri" id="gSave">儲存</button><button class="btn" id="gTest">測試</button></div>
+      <p class="hint" style="text-align:left" id="gInfo">金鑰只存在這支手機，不會上傳到 GitHub。未填時改由 Apps Script 代為呼叫。</p>
+    </div>
   </section>
 </main>
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
@@ -168,12 +173,16 @@ function checkUrl(u) {
   if (/\/dev\/?$/.test(u)) return '這是測試網址（/dev），請用 /exec 網址';
   return '網址格式應為 https://script.google.com/macros/s/…/exec';
 }
-async function api(action, payload = {}) {
+async function api(action, payload = {}, timeoutSec = 60) {
   if (!remote()) throw new Error('尚未設定雲端連線（⋯ 紀錄／設定）');
   const bad = checkUrl(S.apiUrl); if (bad) throw new Error(bad);
   let res;
-  try { res = await fetch(S.apiUrl, { method: 'POST', body: JSON.stringify(Object.assign({ action, token: S.token }, payload)) }); }
-  catch (e) { throw new Error('網路連線失敗'); }
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutSec * 1000);
+  try { res = await fetch(S.apiUrl, { method: 'POST', body: JSON.stringify(Object.assign({ action, token: S.token }, payload)), signal: ctl.signal }); }
+  catch (e) {
+    if (e.name === 'AbortError') throw new Error(`超過 ${timeoutSec} 秒沒有回應（辨識時請不要切換到其他 App）`);
+    throw new Error('網路連線失敗（若中途切換 App，連線可能被 iPhone 中斷）');
+  } finally { clearTimeout(timer); }
   const txt = await res.text(); let j;
   try { j = JSON.parse(txt); } catch (e) {
     if (res.status === 405) throw new Error('網址不接受送出資料（405），請確認是 /exec 網址');
@@ -254,6 +263,84 @@ function stopListen() { listening = false; try { rec && rec.stop(); } catch (e) 
 function uiMic(on) { const m = $('#mic'); m.classList.toggle('rec', on); m.textContent = on ? '■' : '🎤'; $('#micHint').textContent = on ? '聆聽中…再點一下停止' : (SR ? '點一下開始，持續聽寫；再點一下停止' : $('#micHint').textContent); }
 $('#mic').onclick = () => listening ? stopListen() : startListen();
 
+/* ---------- Gemini（手機直接呼叫） ---------- */
+const LS_GEM = 'scan.gemini';
+let G = load(LS_GEM, { key: '', model: '' });
+const GEM = 'https://generativelanguage.googleapis.com/v1beta/';
+const AI_PROMPTS = {
+  table: '請逐字辨識這張圖片中的文字，保留版面結構，輸出純文字：\n' +
+    '1. 表格：每一列輸出成一行，欄位之間用一個 Tab 字元分隔（方便貼到試算表）。表頭也照樣輸出成一行。\n' +
+    '2. 若頁面左右並排兩個（或多個）表格，先完整輸出左邊的表格，空一行，再輸出右邊的表格；不要把左右兩表混在同一行。\n' +
+    '3. 標題、小標、段落文字各自一行，依由上到下的順序。\n' +
+    '4. 數字與單位照原樣（例如 437g、0.4）。\n' +
+    '5. 只輸出圖片中的文字：不要翻譯、不要摘要、不要補上圖片中沒有的字、不要加任何說明或 Markdown 符號。被裁切或看不清楚的字用「□」表示，不要猜。\n' +
+    '6. 使用繁體中文（圖片若為簡體則照原樣）。',
+  text: '請逐字辨識這張圖片中的文字，依閱讀順序輸出純文字，保留原本的段落與換行；多欄排版時先左欄後右欄。' +
+    '不要翻譯、不要摘要、不要補字、不要加說明或 Markdown；看不清楚的字用「□」。'
+};
+async function gFetch(url, opt = {}, sec = 60) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), sec * 1000);
+  try {
+    const res = await fetch(url, Object.assign({ signal: ctl.signal }, opt));
+    let j = {}; try { j = await res.json(); } catch (e) {}
+    return { code: res.status, j };
+  } catch (e) {
+    if (e.name === 'AbortError') return { code: 0, j: { error: { message: `超過 ${sec} 秒沒有回應` } } };
+    return { code: -1, j: { error: { message: '無法連到 Gemini（網路中斷或切換了 App）' } } };
+  } finally { clearTimeout(t); }
+}
+// 從金鑰可用的模型中，自動挑最新的一般 Flash 模型
+async function pickModel(force) {
+  if (G.model && !force) return G.model;
+  const r = await gFetch(GEM + 'models?pageSize=200&key=' + encodeURIComponent(G.key), {}, 20);
+  if (r.code !== 200) throw new Error(gErr(r));
+  const names = (r.j.models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => m.name.replace(/^models\//, ''))
+    .filter(n => /flash/.test(n) && !/(image|live|tts|audio|embed|exp|thinking|robotics|computer|native)/.test(n));
+  if (!names.length) throw new Error('這把金鑰找不到可用的 Flash 模型');
+  const score = n => { const v = (n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]; return parseFloat(v) * 10 - (/lite/.test(n) ? 3 : 0) - (/preview/.test(n) ? 1 : 0) - (/latest/.test(n) ? 0.5 : 0) - (/-\d{3,}$/.test(n) ? 0.2 : 0); };
+  names.sort((a, b) => score(b) - score(a));
+  G.model = names[0]; G.candidates = names.slice(0, 4); store(LS_GEM, G);
+  return G.model;
+}
+function gErr(r) {
+  const m = (r.j && r.j.error && r.j.error.message) || ('HTTP ' + r.code);
+  if (r.code === 400 && /API key/i.test(m)) return 'Gemini 金鑰無效，請重新複製';
+  if (r.code === 429) return 'Gemini 免費額度暫時用完，請稍後再試（或改用「快速」模式）';
+  if (r.code === 403) return 'Gemini 金鑰沒有權限：' + m;
+  return 'Gemini：' + m;
+}
+async function geminiOcr(payload, mode) {
+  let model = await pickModel(false);
+  const tried = new Set();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    tried.add(model);
+    const body = fast => JSON.stringify({
+      contents: [{ parts: [{ inline_data: { mime_type: payload.mimeType, data: payload.data } }, { text: AI_PROMPTS[mode] || AI_PROMPTS.table }] }],
+      generationConfig: fast ? { temperature: 0, thinkingConfig: { thinkingBudget: 0 } } : { temperature: 0 }
+    });
+    const url = GEM + 'models/' + model + ':generateContent?key=' + encodeURIComponent(G.key);
+    const post = fast => gFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(fast) }, 60);
+    let r = await post(true);
+    if (r.code === 400 && /thinking/i.test(JSON.stringify(r.j))) r = await post(false);
+    if (r.code === 200) {
+      const c = (r.j.candidates || [])[0];
+      const text = (c && c.content && (c.content.parts || []).map(x => x.text || '').join('')) || '';
+      return { text: text.replace(/^```[a-z]*\n?|```$/gm, '').trim(), model };
+    }
+    // 模型不存在／過載／逾時 → 換下一個候選模型
+    if ([404, 500, 503, 0].includes(r.code) || (r.code === 400 && /model/i.test(JSON.stringify(r.j)))) {
+      if (r.code === 404) await pickModel(true);
+      const next = (G.candidates || []).find(n => !tried.has(n));
+      if (!next) throw new Error(gErr(r));
+      model = next; continue;
+    }
+    throw new Error(gErr(r));
+  }
+  throw new Error('Gemini 多次嘗試都失敗');
+}
+
 /* ---------- 文件辨識 ---------- */
 const oText = $('#oText');
 const MODE_HINT = {
@@ -299,7 +386,8 @@ const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload 
 
 async function runOcr(files) {
   if (!files.length) return;
-  if (!remote()) { toast('文件辨識需要雲端連線：到「⋯ 紀錄／設定」填入網址與 TOKEN', 4500); return; }
+  const needRemote = pref.mode === 'drive' || !G.key;
+  if (needRemote && !remote()) { toast('請到「⋯ 紀錄／設定」填入 Gemini 金鑰，或 Apps Script 網址與 TOKEN', 4500); return; }
   const q = $('#queue');
   const items = files.map(f => {
     const el = document.createElement('div'); el.className = 'qi';
@@ -307,23 +395,34 @@ async function runOcr(files) {
     q.appendChild(el); return { f, el, s: el.querySelector('.s') };
   });
   const btns = [$('#pCam'), $('#pLib')]; btns.forEach(b => b.disabled = true);
+  let wentAway = false; const onVis = () => { if (document.hidden) wentAway = true; };
+  document.addEventListener('visibilitychange', onVis);
   const parts = [];
   for (const it of items) {
-    it.s.textContent = '辨識中…'; it.s.className = 's';
+    it.s.className = 's';
+    const t0 = Date.now();
+    const tick = setInterval(() => { it.s.textContent = `辨識中… ${Math.round((Date.now() - t0) / 1000)} 秒`; }, 1000);
+    it.s.textContent = '辨識中… 0 秒';
     try {
       if (it.f.size > 30 * 1048576 && !it.f.type.startsWith('image/')) throw new Error('檔案太大（上限 30MB）');
-      const c = await compress(it.f);
+      // AI 模式：長邊 1800px 已足夠辨識，圖小傳得快、Gemini 也算得快
+      const c = pref.mode === 'drive' ? await compress(it.f) : await compress(it.f, 1800, 0.85);
       const payload = c || { data: await b64(it.f), mimeType: it.f.type || 'application/octet-stream' };
       const mode = pref.mode;
       const r = mode === 'drive'
         ? await api('ocr', Object.assign(payload, { lang: 'zh-TW' }))
-        : await api('aiocr', Object.assign(payload, { mode }));
+        : G.key ? await geminiOcr(payload, mode)
+        : await api('aiocr', Object.assign(payload, { mode }), 150);
       const text = (r.text || '').trim();
-      if (text) { parts.push(text); it.s.textContent = `✓ ${text.length} 字`; it.s.className = 's ok'; }
+      const secs = Math.round((Date.now() - t0) / 1000);
+      if (text) { parts.push(text); it.s.textContent = `✓ ${text.length} 字・${secs} 秒`; it.s.className = 's ok'; if (r.model) it.s.title = r.model; }
       else { it.s.textContent = '沒有文字'; it.s.className = 's err'; }
-    } catch (e) { it.s.textContent = '失敗'; it.s.className = 's err'; toast(it.f.name + '：' + e.message, 5000); }
+    } catch (e) { it.s.textContent = '失敗'; it.s.className = 's err'; toast(it.f.name + '：' + e.message, 6000); }
+    finally { clearInterval(tick); }
   }
   btns.forEach(b => b.disabled = false);
+  document.removeEventListener('visibilitychange', onVis);
+  if (wentAway && !parts.length) toast('辨識途中離開了這個頁面，iPhone 可能中斷了連線；請停留在本頁重試', 5000);
   if (parts.length) {
     const all = parts.join('\n\n');
     oText.value = oText.value ? oText.value.replace(/\s*$/, '') + '\n\n' + all : all;
@@ -382,6 +481,29 @@ $('#sSave').onclick = () => {
   S = n; store(LS_SET, S); toast('已儲存（手札也會一起使用）'); checkConn();
 };
 
+$('#gKey').value = G.key || '';
+if (G.model) $('#gInfo').textContent = '目前模型：' + G.model + '（金鑰只存在這支手機）';
+$('#gSave').onclick = () => { G = { key: $('#gKey').value.trim(), model: '' }; store(LS_GEM, G); toast(G.key ? '已儲存 Gemini 金鑰' : '已清除金鑰，改由 Apps Script 呼叫'); };
+$('#gTest').onclick = async () => {
+  const k = $('#gKey').value.trim(); if (!k) { toast('請先貼上金鑰'); return; }
+  G = { key: k, model: '' }; store(LS_GEM, G);
+  $('#gInfo').textContent = '測試中…';
+  try {
+    await pickModel(true);
+    const lines = []; let ok = null;
+    for (const model of G.candidates) {
+      const t0 = Date.now();
+      const r = await gFetch(GEM + 'models/' + model + ':generateContent?key=' + encodeURIComponent(k), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: '只回答兩個字：正常' }] }], generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }) }, 30);
+      const sec = ((Date.now() - t0) / 1000).toFixed(1);
+      lines.push(`${r.code === 200 ? '✓' : '✗'} ${model}：${r.code === 200 ? sec + ' 秒' : gErr(r)}`);
+      $('#gInfo').innerText = lines.join('\n');
+      if (r.code === 200) { ok = model; break; }
+      if (r.code === 400 || r.code === 403 || r.code === 429) break; // 金鑰／額度問題，換模型也沒用
+    }
+    if (ok) { G.model = ok; store(LS_GEM, G); $('#gInfo').innerText = lines.join('\n') + `\n→ 之後使用 ${ok}`; }
+  } catch (e) { $('#gInfo').textContent = '✗ ' + e.message; }
+};
 checkConn();
 </script>
 </body>
