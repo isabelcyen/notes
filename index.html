@@ -114,7 +114,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 .tool{border:1px solid var(--line);background:var(--paper);border-radius:9px;height:32px;padding:0 9px;font-size:13px;display:flex;align-items:center;gap:3px;color:var(--ink)}
 .tool.rec{background:var(--warn);border-color:var(--warn);color:#fff;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.6}}
-textarea.inp{min-height:110px;resize:vertical;line-height:1.6}
+textarea.inp{min-height:110px;resize:vertical;line-height:1.6;tab-size:4;-moz-tab-size:4}
 textarea.inp.tall{min-height:180px}
 .two{display:flex;gap:10px}.two > *{flex:1;min-width:0}
 .att-list{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
@@ -129,6 +129,11 @@ textarea.inp.tall{min-height:180px}
 .dt-sec h4{margin:0 0 4px;font-size:13px;color:var(--ink2);font-weight:500}
 .dt-sec .v{white-space:pre-wrap;word-break:break-word;font-size:16px}
 .dt-sec .v.serif{font-family:var(--serif);font-size:17px;line-height:1.8}
+.dt-tbl{border-collapse:collapse;font-size:15px;width:100%}
+.dt-tbl td{border-bottom:1px solid var(--line);padding:5px 8px 5px 0;white-space:nowrap}
+.dt-tbl td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.dt-tbl tr:has(td:only-child) td{font-weight:600;border-bottom:0;padding-top:10px;text-align:left}
+.dt-tbl tr.gap td{border:0;height:8px}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
 .gallery a{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line);position:relative}
 .gallery img{width:100%;height:100%;object-fit:cover}
@@ -176,7 +181,7 @@ textarea.inp.tall{min-height:180px}
  * 資料：雲端模式 → Google Apps Script（Sheets + Drive）；未設定時為本機模式（localStorage）
  * ==================================================================== */
 
-const VERSION = '1.0.3';
+const VERSION = '1.1.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -245,7 +250,7 @@ const MODULES = {
   recipe: { title: '食譜', icon: '🍳', fields: [
     { k: 'categories', label: '類別（可複選）', type: 'multicat' },
     { k: 'name', label: '菜名', type: 'text', mic: 1, ocr: 1, req: true },
-    { k: 'ingredients', label: '食材（選填）', type: 'area', mic: 1, ocr: 1 },
+    { k: 'ingredients', label: '食材（選填）', type: 'area', mic: 1, ocr: 1, tall: 1 },
     { k: 'method', label: '作法', type: 'area', mic: 1, ocr: 1, tall: 1 },
     { k: 'attachments', label: '照片／影片／連結', type: 'attach' }
   ], text: ['name', 'ingredients', 'method'] },
@@ -286,9 +291,12 @@ function toast(msg, ms = 2600) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
 }
-function busy(msg) {
+function busy(msg, withTimer) {
   const el = document.createElement('div'); el.className = 'busy-overlay'; el.innerHTML = `<div>${esc(msg)}</div>`;
-  document.body.appendChild(el); return () => el.remove();
+  document.body.appendChild(el);
+  const t0 = Date.now();
+  const iv = withTimer ? setInterval(() => { el.firstChild.textContent = `${msg} ${Math.round((Date.now() - t0) / 1000)} 秒`; }, 1000) : 0;
+  return () => { clearInterval(iv); el.remove(); };
 }
 
 /* ---------------- API ---------------- */
@@ -461,17 +469,110 @@ function pickFile(input) {
     input.click();
   });
 }
-async function ocrPick() {
-  if (!remote()) { toast('文件辨識需要雲端模式。也可以用 iPhone 相機的「原況文字」複製後貼上', 4500); return null; }
+/* ---------------- Gemini AI 辨識（與「辨識工具」共用金鑰：localStorage scan.gemini） ---------------- */
+const LS_GEM = 'scan.gemini';
+let G = load(LS_GEM, { key: '', model: '' });
+const GEM = 'https://generativelanguage.googleapis.com/v1beta/';
+const AI_RULES = '只輸出圖片中的文字：不要翻譯、不要摘要、不要補上圖片中沒有的字；被裁切或看不清楚的字用「□」，不要猜。數字與單位照原樣。使用繁體中文（原文為簡體則照原樣）。';
+const AI_PROMPTS = {
+  table: '請逐字辨識這張圖片中的文字並保留版面，輸出純文字（不要 Markdown）：表格每一列輸出成一行、欄位之間用一個 Tab 分隔，表頭也輸出成一行；左右並排的表格先完整輸出左邊，空一行再輸出右邊，不要混在同一行；標題與段落各自一行，由上到下。' + AI_RULES,
+  text: '請逐字辨識這張圖片中的文字，依閱讀順序輸出純文字（不要 Markdown），保留段落與換行；多欄排版先左欄後右欄。' + AI_RULES,
+  line: '請辨識這張圖片中最主要的標題或名稱，只輸出那一行文字，不要其他說明。' + AI_RULES,
+  recipe: '這是一份食譜的照片。請辨識並只回傳 JSON 物件，欄位如下：\n' +
+    '"name"：菜名（通常是最大的標題）。\n' +
+    '"ingredients"：食材與份量。表格每一列一行，欄位之間用 Tab 分隔，保留表頭列（例如「\t份量\t百分比」）；若分成多個區塊（例如「主麵團」「內餡」「表面裝飾」），區塊名稱單獨一行放在該區塊前面；左右並排的表格先左後右。\n' +
+    '"method"：作法步驟，保留編號與換行；圖中沒有作法就給空字串。\n' +
+    '"notes"：其他資訊（例如副標「直接法/老麵」、烤溫、時間、份數），每項一行；沒有就給空字串。\n' + AI_RULES
+};
+async function gFetch(url, opt = {}, sec = 60) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), sec * 1000);
+  try {
+    const res = await fetch(url, Object.assign({ signal: ctl.signal }, opt));
+    let j = {}; try { j = await res.json(); } catch (e) { }
+    return { code: res.status, j };
+  } catch (e) {
+    if (e.name === 'AbortError') return { code: 0, j: { error: { message: `超過 ${sec} 秒沒有回應` } } };
+    return { code: -1, j: { error: { message: '無法連到 Gemini（網路中斷或切換了 App）' } } };
+  } finally { clearTimeout(t); }
+}
+function gErr(r) {
+  const m = (r.j && r.j.error && r.j.error.message) || ('HTTP ' + r.code);
+  if (r.code === 400 && /API key/i.test(m)) return 'Gemini 金鑰無效，請重新複製';
+  if (r.code === 429) return 'Gemini 免費額度暫時用完，請稍後再試';
+  if (r.code === 403) return 'Gemini 金鑰沒有權限：' + m;
+  return 'Gemini：' + m;
+}
+async function pickModel(force) {
+  if (G.model && G.candidates && !force) return G.model;
+  const r = await gFetch(GEM + 'models?pageSize=200&key=' + encodeURIComponent(G.key), {}, 20);
+  if (r.code !== 200) throw new Error(gErr(r));
+  const names = (r.j.models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => m.name.replace(/^models\//, ''))
+    .filter(n => /flash/.test(n) && !/(image|live|tts|audio|embed|exp|thinking|robotics|computer|native)/.test(n));
+  if (!names.length) throw new Error('這把金鑰找不到可用的 Flash 模型');
+  const score = n => { const v = (n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]; return parseFloat(v) * 10 - (/lite/.test(n) ? 3 : 0) - (/preview/.test(n) ? 1 : 0) - (/latest/.test(n) ? 0.5 : 0) - (/-\d{3,}$/.test(n) ? 0.2 : 0); };
+  names.sort((a, b) => score(b) - score(a));
+  if (!G.model || force || !names.includes(G.model)) G.model = names[0];
+  G.candidates = names.slice(0, 4); store(LS_GEM, G);
+  return G.model;
+}
+async function geminiOcr(f, kind) {
+  let model = await pickModel(false);
+  const tried = new Set();
+  const json = kind === 'recipe';
+  for (let attempt = 0; attempt < 4; attempt++) {
+    tried.add(model);
+    const body = fast => JSON.stringify({
+      contents: [{ parts: [{ inline_data: { mime_type: f.mimeType, data: f.data } }, { text: AI_PROMPTS[kind] || AI_PROMPTS.text }] }],
+      generationConfig: Object.assign({ temperature: 0 }, fast ? { thinkingConfig: { thinkingBudget: 0 } } : {}, json ? { responseMimeType: 'application/json' } : {})
+    });
+    const url = GEM + 'models/' + model + ':generateContent?key=' + encodeURIComponent(G.key);
+    const post = fast => gFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(fast) }, 60);
+    let r = await post(true);
+    if (r.code === 400 && /thinking/i.test(JSON.stringify(r.j))) r = await post(false);
+    if (r.code === 200) {
+      const c = (r.j.candidates || [])[0];
+      return ((c && c.content && (c.content.parts || []).map(x => x.text || '').join('')) || '').replace(/^```[a-z]*\n?|```$/gm, '').trim();
+    }
+    if ([404, 500, 503, 0].includes(r.code) || (r.code === 400 && /model/i.test(JSON.stringify(r.j)))) {
+      if (r.code === 404) await pickModel(true);
+      const next = (G.candidates || []).find(n => !tried.has(n));
+      if (!next) throw new Error(gErr(r));
+      model = next; continue;
+    }
+    throw new Error(gErr(r));
+  }
+  throw new Error('Gemini 多次嘗試都失敗');
+}
+
+/**
+ * 拍照／選檔 → 辨識。kind：text（段落）、table（表格逐行）、line（單行標題）、recipe（整份食譜，回傳物件）
+ * 有 Gemini 金鑰 → AI 辨識（保留表格版面）；沒有 → Apps Script 雲端硬碟 OCR
+ */
+async function ocrPick(kind = 'text') {
+  if (!G.key && !remote()) { toast('文件辨識需要 Gemini 金鑰或雲端模式（⚙︎ 設定）。也可用 iPhone 相機「原況文字」複製後貼上', 5000); return null; }
   const [file] = await pickFile($('#fileOcr'));
   if (!file) return null;
-  const done = busy('文字辨識中…');
+  const done = busy(G.key ? 'AI 辨識中…' : '文字辨識中…', true);
   try {
-    const f = await prepFile(file, true);
-    const r = await api('ocr', { data: f.data, mimeType: f.mimeType, lang: 'zh-TW' });
-    if (!r.text) { toast('沒有辨識到文字'); return null; }
-    return r.text;
-  } catch (e) { toast('辨識失敗：' + e.message, 4000); return null; }
+    let f = null;
+    if (file.type.startsWith('image/')) { const c = await compressImage(file, G.key ? 1800 : 2400, G.key ? 0.85 : 0.9); if (c) f = c; }
+    if (!f) {
+      if (file.size > 20 * 1048576) throw new Error('檔案太大（上限 20MB）');
+      f = { data: await fileToBase64(file), mimeType: file.type || 'application/pdf' };
+    }
+    let text;
+    if (G.key) text = await geminiOcr(f, kind);
+    else text = (await api('ocr', { data: f.data, mimeType: f.mimeType, lang: 'zh-TW' })).text || '';
+    if (!text) { toast('沒有辨識到文字'); return null; }
+    if (kind === 'recipe') {
+      if (!G.key) return { raw: text };
+      try { const o = JSON.parse(text); return (o && typeof o === 'object') ? o : { raw: text }; } catch (e) { return { raw: text }; }
+    }
+    if (kind === 'line') return text.split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+    return text;
+  } catch (e) { toast('辨識失敗：' + e.message, 5000); return null; }
   finally { done(); }
 }
 
@@ -690,7 +791,9 @@ function closeSheet() {
 function openDetail(mk, id) {
   const r = DB[mk].find(x => x.id === id); if (!r) return;
   const M = MODULES[mk];
-  const sec = (label, v, serif) => v ? `<div class="dt-sec"><h4>${label}</h4><div class="v ${serif ? 'serif' : ''}">${esc(v)}</div></div>` : '';
+  // 含 Tab 的內容（AI 辨識的表格）以表格顯示
+  const tbl = v => `<table class="dt-tbl">${String(v).split('\n').map(l => l.trim() ? `<tr>${l.split('\t').map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : '<tr class="gap"><td></td></tr>').join('')}</table>`;
+  const sec = (label, v, serif) => v ? `<div class="dt-sec"><h4>${label}</h4>${/\t/.test(v) ? tbl(v) : `<div class="v ${serif ? 'serif' : ''}">${esc(v)}</div>`}</div>` : '';
   let h = '';
   const head = {
     notes: `${fmtDate(r.date)} ${r.time || ''}`, schedule: `${fmtDate(r.date)} ${r.time || ''}`,
@@ -784,7 +887,7 @@ function openForm(mk, r) {
   FS = { mk, rec: r, isNew, att: parseAtt(r.attachments), uploaded: [] };
   // 兩欄並排（half）
   let body = '', i = 0; const fs = M.fields;
-  if (mk === 'recipe') body += `<button type="button" class="btn" id="ocrAll" style="width:100%;margin-bottom:14px">📷 拍照辨識整份食譜（第一行→菜名，其餘→作法）</button>`;
+  if (mk === 'recipe') body += `<button type="button" class="btn" id="ocrAll" style="width:100%;margin-bottom:14px">📷 拍照辨識整份食譜（菜名／食材份量／作法自動分欄）</button>`;
   while (i < fs.length) {
     if (fs[i].half && fs[i + 1] && fs[i + 1].half) { body += `<div class="two">${fieldHTML(mk, fs[i], r)}${fieldHTML(mk, fs[i + 1], r)}</div>`; i += 2; }
     else { body += fieldHTML(mk, fs[i], r); i++; }
@@ -808,7 +911,11 @@ function openForm(mk, r) {
     const mic = e.target.closest('[data-mic]');
     if (mic) { dictate(el(mic.dataset.mic), mic); return; }
     const oc = e.target.closest('[data-ocr]');
-    if (oc) { const t = await ocrPick(); if (t) { const box = el(oc.dataset.ocr); const tt = box.tagName === 'INPUT' ? t.replace(/\s*\n\s*/g, ' ') : t; box.value = box.value ? box.value + (box.tagName === 'INPUT' ? ' ' : '\n') + tt : tt; toast('已填入辨識文字，請校對'); } return; }
+    if (oc) {
+      const k = oc.dataset.ocr, box0 = el(k);
+      const kind = k === 'ingredients' ? 'table' : box0.tagName === 'INPUT' ? 'line' : 'text';
+      const t = await ocrPick(kind); if (t) { const box = el(oc.dataset.ocr); const tt = box.tagName === 'INPUT' ? t.replace(/\s*\n\s*/g, ' ') : t; box.value = box.value ? box.value + (box.tagName === 'INPUT' ? ' ' : '\n') + tt : tt; toast('已填入辨識文字，請校對'); } return;
+    }
     const mc = e.target.closest('[data-mc]');
     if (mc) { mc.classList.toggle('on'); return; }
     if (e.target.id === 'mcAdd') {
@@ -818,12 +925,19 @@ function openForm(mk, r) {
       e.target.before(b); return;
     }
     if (e.target.id === 'ocrAll') {
-      const t = await ocrPick(); if (!t) return;
-      const lines = t.split('\n'); let first = '';
-      while (lines.length && !first) first = lines.shift().trim();
-      if (!el('name').value) el('name').value = first; else lines.unshift(first);
-      el('method').value = (el('method').value ? el('method').value + '\n' : '') + lines.join('\n').trim();
-      toast('已填入，請校對菜名與作法'); return;
+      const o = await ocrPick('recipe'); if (!o) return;
+      const add = (k, v) => { v = String(v || '').trim(); if (!v) return; const b = el(k); b.value = b.value ? b.value.replace(/\s*$/, '') + '\n' + v : v; };
+      if (o.raw !== undefined) { // 沒有 AI：第一行→菜名，其餘→作法
+        const lines = o.raw.split('\n'); let first = '';
+        while (lines.length && !first) first = lines.shift().trim();
+        if (!el('name').value) el('name').value = first; else lines.unshift(first);
+        add('method', lines.join('\n'));
+        toast('已填入，請校對菜名與作法'); return;
+      }
+      if (o.name && !el('name').value) el('name').value = String(o.name).replace(/\s*\n\s*/g, ' ').trim();
+      add('ingredients', o.notes ? o.notes + '\n\n' + (o.ingredients || '') : o.ingredients);
+      add('method', o.method);
+      toast('已填入菜名、食材、作法，請校對份量', 3500); return;
     }
     if (e.target.id === 'aMedia') return addFiles(await pickFile($('#fileMedia')));
     if (e.target.id === 'aFile') return addFiles(await pickFile($('#fileAny')));
@@ -904,6 +1018,11 @@ function openSettings() {
       <div style="display:flex;gap:8px"><button class="btn pri" id="sSave">儲存並同步</button><button class="btn" id="sTest">測試連線</button><button class="btn danger" id="sOff">改用本機</button></div>
       <p class="hint">目前：${remote() ? '☁️ 雲端模式' : '📱 本機模式（資料只存在這支手機的瀏覽器）'}${DB.syncedAt ? `　上次同步 ${esc(DB.syncedAt.replace('T', ' '))}` : ''}</p>
     </div>
+    <div class="panel"><h3>AI 文件辨識（Gemini）</h3>
+      <div class="fld"><label>Gemini API 金鑰（與「辨識工具」共用）</label><input class="inp" id="sGem" value="${esc(G.key)}" type="password" autocapitalize="off" autocorrect="off" placeholder="AIza…"></div>
+      <div style="display:flex;gap:8px"><button class="btn pri" id="sGemSave">儲存</button><button class="btn" id="sGemTest">測試</button></div>
+      <p class="hint" id="sGemInfo">${G.key ? '已設定' + (G.model ? '，模型：' + esc(G.model) : '') + '。📷 辨識會保留表格（食材一行一列）。' : '未設定時，📷 辨識改用雲端硬碟 OCR（表格會被拆散）。'}</p>
+    </div>
     <div class="panel"><h3>類別管理</h3>${catBlock('notes')}${catBlock('schedule')}${catBlock('recipe')}<p class="hint">刪除類別不會影響已存在的資料。</p></div>
     <div class="panel"><h3>備份</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sExp">匯出備份（JSON）</button><button class="btn" id="sImp">匯入備份</button></div>
@@ -915,6 +1034,24 @@ function openSettings() {
   $('#sClose').onclick = () => { closeSheet(); render(); };
   const readInputs = () => ({ apiUrl: $('#sUrl').value.trim(), token: $('#sTok').value.trim() });
 
+  $('#sGemSave').onclick = () => { G = { key: $('#sGem').value.trim(), model: '' }; store(LS_GEM, G); toast(G.key ? '已儲存 Gemini 金鑰' : '已清除金鑰'); };
+  $('#sGemTest').onclick = async () => {
+    const k = $('#sGem').value.trim(); if (!k) { toast('請先貼上金鑰'); return; }
+    G = { key: k, model: '' }; store(LS_GEM, G); $('#sGemInfo').textContent = '測試中…';
+    try {
+      await pickModel(true); const lines = []; let ok = null;
+      for (const model of G.candidates) {
+        const t0 = Date.now();
+        const r = await gFetch(GEM + 'models/' + model + ':generateContent?key=' + encodeURIComponent(k), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: '只回答兩個字：正常' }] }], generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }) }, 30);
+        lines.push(`${r.code === 200 ? '✓' : '✗'} ${model}：${r.code === 200 ? ((Date.now() - t0) / 1000).toFixed(1) + ' 秒' : gErr(r)}`);
+        $('#sGemInfo').innerText = lines.join('\n');
+        if (r.code === 200) { ok = model; break; }
+        if ([400, 403, 429].includes(r.code)) break;
+      }
+      if (ok) { G.model = ok; store(LS_GEM, G); }
+    } catch (e) { $('#sGemInfo').textContent = '✗ ' + e.message; }
+  };
   $('#sTest').onclick = async () => {
     const bad = checkUrl(readInputs().apiUrl); if (bad) { toast('✗ ' + bad, 5000); return; }
     const old = S; S = readInputs();
