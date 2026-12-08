@@ -43,6 +43,13 @@ textarea.inp{width:100%;min-height:240px;resize:vertical;line-height:1.7}
 .btn:disabled{opacity:.5}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .pick{display:flex;gap:8px}
+.seg{display:flex;background:var(--line);border-radius:10px;padding:3px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:transparent;padding:7px 2px;border-radius:8px;font-size:13px;color:var(--ink2)}
+.seg button.on{background:var(--paper);color:var(--ink);font-weight:600}
+#oText{tab-size:4;-moz-tab-size:4;white-space:pre;overflow-x:auto}
+.tsv{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px;background:var(--paper)}
+.tsv td{border:1px solid var(--line);padding:4px 6px;white-space:nowrap}
+.tsvwrap{overflow-x:auto;display:none}
 .pick .btn{flex:1;padding:14px 6px;font-size:16px}
 .queue{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .qi{display:flex;gap:10px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px}
@@ -99,20 +106,27 @@ a{color:var(--accent)}
   <!-- OCR -->
   <section class="panel" id="p-ocr">
     <div class="card">
+      <div class="seg" id="ocrMode">
+        <button data-m="table">表格／逐行（AI）</button>
+        <button data-m="text">一般段落（AI）</button>
+        <button data-m="drive">快速（雲端硬碟）</button>
+      </div>
       <div class="pick">
         <button class="btn pri" id="pCam">📷 拍照</button>
         <button class="btn" id="pLib">🖼️ 照片／PDF（可多選）</button>
       </div>
       <div class="queue" id="queue"></div>
-      <p class="hint">由 Google 雲端硬碟辨識（繁中、英文、數字），多張會依序合併。</p>
+      <p class="hint" id="modeHint"></p>
     </div>
     <textarea class="inp" id="oText" placeholder="辨識結果會出現在這裡，可直接修改"></textarea>
+    <div class="tsvwrap" id="tsvWrap"><table class="tsv" id="tsv"></table></div>
     <div class="acts">
       <button class="btn pri" data-act="copy" data-src="oText">複製</button>
       <button class="btn" data-act="share" data-src="oText">分享</button>
       <button class="btn" data-act="save" data-src="oText">存到手札隨記</button>
       <button class="btn" data-act="txt" data-src="oText">下載 .txt</button>
       <button class="btn" data-act="join" data-src="oText" title="把斷行接成段落">合併斷行</button>
+      <button class="btn" data-act="table" data-src="oText">表格預覽</button>
       <button class="btn danger" data-act="clear" data-src="oText">清除</button>
     </div>
   </section>
@@ -242,6 +256,25 @@ $('#mic').onclick = () => listening ? stopListen() : startListen();
 
 /* ---------- 文件辨識 ---------- */
 const oText = $('#oText');
+const MODE_HINT = {
+  table: 'Gemini AI 辨識：表格一列一行，欄位以 Tab 分隔（複製後可直接貼到 Google 試算表／Excel）；左右兩表會分開輸出。',
+  text: 'Gemini AI 辨識：依閱讀順序輸出段落文字，多欄排版先左後右。',
+  drive: 'Google 雲端硬碟辨識：速度快、不需 AI 金鑰，但表格會被拆成一格一行。'
+};
+pref.mode = pref.mode || 'table';
+function setMode(m) {
+  pref.mode = m; store(LS_PREF, pref);
+  $$('#ocrMode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#modeHint').textContent = MODE_HINT[m];
+}
+$('#ocrMode').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+setMode(pref.mode);
+function renderTsv() {
+  const rows = oText.value.split('\n').filter(l => l.includes('\t'));
+  if (!rows.length) { $('#tsvWrap').style.display = 'none'; toast('目前沒有 Tab 分隔的表格內容'); return; }
+  $('#tsv').innerHTML = oText.value.split('\n').map(l => l.trim() ? `<tr>${l.split('\t').map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : '<tr><td style="border:0">&nbsp;</td></tr>').join('');
+  $('#tsvWrap').style.display = 'block';
+}
 function pick(input) { return new Promise(ok => { input.value = ''; input.onchange = () => ok(Array.from(input.files || [])); input.click(); }); }
 $('#pCam').onclick = async () => runOcr(await pick($('#fCam')));
 $('#pLib').onclick = async () => runOcr(await pick($('#fLib')));
@@ -281,7 +314,10 @@ async function runOcr(files) {
       if (it.f.size > 30 * 1048576 && !it.f.type.startsWith('image/')) throw new Error('檔案太大（上限 30MB）');
       const c = await compress(it.f);
       const payload = c || { data: await b64(it.f), mimeType: it.f.type || 'application/octet-stream' };
-      const r = await api('ocr', Object.assign(payload, { lang: 'zh-TW' }));
+      const mode = pref.mode;
+      const r = mode === 'drive'
+        ? await api('ocr', Object.assign(payload, { lang: 'zh-TW' }))
+        : await api('aiocr', Object.assign(payload, { mode }));
       const text = (r.text || '').trim();
       if (text) { parts.push(text); it.s.textContent = `✓ ${text.length} 字`; it.s.className = 's ok'; }
       else { it.s.textContent = '沒有文字'; it.s.className = 's err'; }
@@ -292,6 +328,7 @@ async function runOcr(files) {
     const all = parts.join('\n\n');
     oText.value = oText.value ? oText.value.replace(/\s*$/, '') + '\n\n' + all : all;
     addHist('文件', all);
+    if (/\t/.test(all)) renderTsv();
     toast('辨識完成，請校對');
   }
 }
@@ -301,7 +338,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const ta = $('#' + b.dataset.src), text = ta.value.trim();
   const act = b.dataset.act;
-  if (act === 'clear') { if (!text || confirm('清除全部文字？')) ta.value = ''; return; }
+  if (act === 'clear') { if (!text || confirm('清除全部文字？')) { ta.value = ''; if (ta.id === 'oText') $('#tsvWrap').style.display = 'none'; } return; }
   if (!text) { toast('目前沒有文字'); return; }
   if (act === 'copy') { try { await navigator.clipboard.writeText(text); toast('已複製'); } catch (err) { ta.select(); document.execCommand('copy'); toast('已複製'); } }
   if (act === 'share') { if (navigator.share) { try { await navigator.share({ text }); } catch (err) {} } else toast('此瀏覽器不支援分享，請用複製'); }
@@ -310,6 +347,7 @@ document.addEventListener('click', async e => {
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
     a.download = `辨識-${n.date}-${n.time.replace(':', '')}.txt`; document.body.appendChild(a); a.click(); a.remove();
   }
+  if (act === 'table') { renderTsv(); return; }
   if (act === 'join') { ta.value = ta.value.replace(/([^\n。！？：；」』.!?:])\n(?=\S)/g, '$1'); toast('已合併斷行'); }
   if (act === 'save') {
     const n = now(); b.disabled = true;
